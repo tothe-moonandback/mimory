@@ -1,11 +1,14 @@
-import { AlignCenter, AlignLeft, AlignRight, Hand, LassoSelect, Shapes, Sparkles, Trash2, Type } from 'lucide-react';
+import { AlignCenter, AlignLeft, AlignRight, Eye, EyeOff, Hand, LassoSelect, Shapes, Sparkles, Trash2, Type, WandSparkles } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { FONTS, fontFor } from '../engine/textLayout';
-import { beautify, clearPage, setTool } from '../state/actions';
-import { getState, updateSettings, useApp } from '../state/store';
+import { hasTape } from '../engine/tape';
+import { beautify, clearPage, peelTape, setTool } from '../state/actions';
+import { currentPage, getState, updateSettings, useApp } from '../state/store';
 import { styleText } from '../state/textEditing';
-import type { InkTool, ToolId, ToolSettings } from '../types';
-import { ColorGrid, INK_COLORS, MARKER_COLORS, Popover, Segmented, Slider, Swatch } from './ui';
+import type { InkTool, PageContent, ToolId, ToolSettings } from '../types';
+import { ColorGrid, INK_COLORS, LASER_COLORS, MARKER_COLORS, Popover, Segmented, Slider, Swatch, TAPE_COLORS } from './ui';
+
+const EMPTY: PageContent = { strokes: [], texts: [], stickers: [] };
 
 /* ------------------------------ pens ------------------------------ */
 
@@ -68,10 +71,20 @@ const PENS: { id: ToolId; label: string; art: (ink: string) => ReactNode }[] = [
   },
 ];
 
+/** A strip of washi tape with torn ends. */
+const TapeIcon = () => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
+    <path d="M3 8h18l-1.5 2L21 12l-1.5 2L21 16H3l1.5-2L3 12l1.5-2z" />
+    <path d="M9.5 8l-2 8M15 8l-2 8" />
+  </svg>
+);
+
 const TOOLS: { id: ToolId; label: string; icon: ReactNode }[] = [
   { id: 'shape', label: 'Shapes', icon: <Shapes size={20} /> },
+  { id: 'tape', label: 'Study tape', icon: <TapeIcon /> },
   { id: 'lasso', label: 'Lasso', icon: <LassoSelect size={20} /> },
   { id: 'text', label: 'Text', icon: <Type size={20} /> },
+  { id: 'laser', label: 'Laser pointer', icon: <WandSparkles size={20} /> },
   { id: 'hand', label: 'Move page', icon: <Hand size={20} /> },
 ];
 
@@ -153,6 +166,19 @@ function ToolOptions({ tool, settings }: { tool: ToolId; settings: ToolSettings 
       return <PenOptions tool={tool} settings={settings} />;
     case 'eraser':
       return <EraserOptions settings={settings} />;
+    case 'tape':
+      return <TapeOptions settings={settings} />;
+    case 'laser':
+      return (
+        <>
+          <div className="flex items-center">
+            {LASER_COLORS.map((c) => (
+              <Swatch key={c} color={c} selected={c === settings.laser.color} onClick={() => updateSettings({ laser: { color: c } })} />
+            ))}
+          </div>
+          <p className="px-1 text-sm font-semibold text-ink-soft">Point at things. The trail fades and is never saved.</p>
+        </>
+      );
     case 'text':
       return <TextOptions settings={settings} />;
     case 'lasso':
@@ -165,6 +191,48 @@ function ToolOptions({ tool, settings }: { tool: ToolId; settings: ToolSettings 
     case 'hand':
       return <p className="px-1 text-sm font-semibold text-ink-soft">Drag to move around the page.</p>;
   }
+}
+
+function TapeOptions({ settings }: { settings: ToolSettings }) {
+  const { tape } = settings;
+  const any = useApp((s) => hasTape(currentPage(s)?.content ?? EMPTY));
+  const covering = useApp((s) => hasTape(currentPage(s)?.content ?? EMPTY, false));
+  return (
+    <>
+      <div className="flex items-center">
+        {TAPE_COLORS.map((c) => (
+          <Swatch key={c} color={c} selected={c === tape.color} onClick={() => updateSettings({ tape: { ...tape, color: c } })} />
+        ))}
+      </div>
+      <div className="flex items-center">
+        {[20, 34, 60].map((size, i) => (
+          <button
+            key={size}
+            type="button"
+            aria-label={['Narrow tape', 'Medium tape', 'Wide tape'][i]}
+            title={['Narrow', 'Medium', 'Wide'][i]}
+            aria-pressed={size === tape.size}
+            onClick={() => updateSettings({ tape: { ...tape, size } })}
+            className={`grid size-9 place-items-center rounded-xl transition duration-200 ease-spring active:scale-95 ${size === tape.size ? 'bg-blush' : 'hover:bg-petal'}`}
+          >
+            <span className="w-5 rounded-xs" style={{ height: [5, 9, 15][i], background: tape.color }} />
+          </button>
+        ))}
+      </div>
+      {any ? (
+        <button
+          type="button"
+          onClick={() => peelTape(currentPage()!.id, covering)}
+          className="flex min-h-10 items-center gap-1.5 rounded-full bg-blush px-3.5 text-sm font-extrabold whitespace-nowrap text-rose-deep transition duration-200 ease-spring active:scale-95"
+        >
+          {covering ? <Eye size={17} /> : <EyeOff size={17} />}
+          {covering ? 'Show all answers' : 'Hide all answers'}
+        </button>
+      ) : (
+        <p className="px-1 text-sm font-semibold text-ink-soft">Drag over an answer to hide it. Tap the tape to peek.</p>
+      )}
+    </>
+  );
 }
 
 function BeautifyButton() {

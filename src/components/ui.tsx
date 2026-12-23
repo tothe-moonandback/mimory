@@ -5,6 +5,9 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement>;
 
 const press = 'transition duration-200 ease-spring active:scale-95 disabled:opacity-40 disabled:active:scale-100';
 
+export const TAPE_COLORS = ['#F2A7BE', '#C3B1F1', '#F3C766', '#A9CBA4', '#9DB9E8'];
+export const LASER_COLORS = ['#F0284A', '#12A150', '#2F6BFF'];
+
 export function Button({ tone = 'plain', className = '', ...props }: ButtonProps & { tone?: 'primary' | 'plain' | 'danger' }) {
   const tones = {
     primary: 'bg-rose text-white hover:bg-rose-deep',

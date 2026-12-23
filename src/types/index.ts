@@ -28,7 +28,7 @@ export interface Box {
 }
 
 export type InkTool = 'fountain' | 'ballpoint' | 'highlighter';
-export type ToolId = InkTool | 'eraser' | 'shape' | 'lasso' | 'text' | 'hand';
+export type ToolId = InkTool | 'eraser' | 'shape' | 'tape' | 'lasso' | 'text' | 'laser' | 'hand';
 export type ShapeType = 'line' | 'arrow' | 'circle' | 'ellipse' | 'rectangle' | 'triangle';
 export type HighlighterTip = 'chisel' | 'round';
 
@@ -42,7 +42,7 @@ export interface ShapeInfo {
 
 export interface Stroke {
   id: ID;
-  tool: InkTool;
+  tool: InkTool | 'tape';
   color: string;
   /** Nominal width in page units. */
   size: number;
@@ -54,6 +54,8 @@ export interface Stroke {
   /** True where the precision eraser cut the stroke, so that end is not tapered. */
   cutStart?: boolean;
   cutEnd?: boolean;
+  /** Tape only: lifted, so what it covers can be read. */
+  peeled?: boolean;
 }
 
 export type TextAlign = 'start' | 'center' | 'end';
@@ -102,6 +104,8 @@ export interface Page {
   tint: PaperTint;
   /** Imported PDF page shown behind the ink. */
   pdf?: { assetId: ID; pageIndex: number };
+  /** Set while the page is bookmarked. Holds the bookmark's name, which may be empty. */
+  bookmark?: string;
   content: PageContent;
   updatedAt: number;
 }
@@ -169,6 +173,8 @@ export interface ToolSettings {
   ballpoint: PenSettings;
   highlighter: PenSettings & { tip: HighlighterTip };
   shape: PenSettings;
+  tape: PenSettings;
+  laser: { color: string };
   eraser: { mode: 'stroke' | 'precision'; size: number };
   text: { font: string; size: number; color: string; align: TextAlign };
   /** Smart Script smoothing strength, 0 to 100. */

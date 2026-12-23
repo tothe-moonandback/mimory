@@ -1,4 +1,4 @@
-import { FileDown, FolderPlus, Heart, MoreHorizontal, PencilLine, Plus, Settings, Trash2, UserRound } from 'lucide-react';
+import { FileDown, FolderPlus, Heart, MoreHorizontal, PencilLine, Plus, Search, Settings, Trash2, UserRound } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { coverById, CoverArt, Lantern, SunCrest } from '../assets/covers';
 import { StickerView, stickerById } from '../assets/stickers';
@@ -161,6 +161,9 @@ function Header({ onImport }: { onImport: () => void }) {
           <Button tone="primary" onClick={() => setState({ modal: { kind: 'notebook' } })}>
             <Plus size={18} /> New notebook
           </Button>
+          <IconButton label="Search" className="size-11! rounded-full! border border-line bg-white" onClick={() => setState({ modal: { kind: 'search' } })}>
+            <Search size={20} />
+          </IconButton>
           {syncConfigured && (
             <IconButton
               label={account ? 'Your account' : 'Sign in to keep your notes safe'}

@@ -1,10 +1,10 @@
-import { Copy, Eraser, GripVertical, MoreHorizontal, NotebookPen, Plus, Trash2, X } from 'lucide-react';
+import { Bookmark, Copy, Eraser, GripVertical, MoreHorizontal, NotebookPen, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { releaseCanvas, renderPage } from '../engine/pageRenderer';
-import { clearPage, deletePage, duplicatePage, goToPage, movePage } from '../state/actions';
+import { clearPage, deletePage, duplicatePage, goToPage, movePage, setBookmark } from '../state/actions';
 import { setState, useApp } from '../state/store';
 import type { Page } from '../types';
-import { Button, IconButton, Popover } from './ui';
+import { Button, IconButton, Popover, Segmented } from './ui';
 
 /** Miniature of a page, drawn when it scrolls into view and refreshed shortly after edits. */
 export function PageThumb({ page, width }: { page: Page; width: number }) {
@@ -51,11 +51,12 @@ export function PagesDrawer() {
   const pages = useApp((s) => s.pages);
   const pageIndex = useApp((s) => s.pageIndex);
   const list = useRef<HTMLOListElement>(null);
+  const [show, setShow] = useState<'all' | 'marked'>('all');
   const [drag, setDrag] = useState<{ from: number; to: number } | null>(null);
 
   useEffect(() => {
-    list.current?.children[pageIndex]?.scrollIntoView({ block: 'nearest' });
-  }, [pageIndex]);
+    list.current?.querySelector('[aria-current=page]')?.scrollIntoView({ block: 'nearest' });
+  }, [pageIndex, show]);
 
   const startDrag = (from: number) => (e: ReactPointerEvent<HTMLElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -86,8 +87,24 @@ export function PagesDrawer() {
           <X size={18} />
         </IconButton>
       </div>
+      <div className="px-3 pt-1 pb-2">
+        <Segmented
+          label="Pages to show"
+          value={show}
+          options={[
+            { id: 'all', label: 'All' },
+            { id: 'marked', label: 'Bookmarks' },
+          ]}
+          onChange={setShow}
+        />
+      </div>
+      {show === 'marked' && !pages.some((p) => p.bookmark !== undefined) && (
+        <p className="px-5 py-2 text-sm text-ink-soft">No bookmarks yet. Tap the ribbon under a page to keep it here.</p>
+      )}
       <ol ref={list} className="flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-2">
         {pages.map((page, i) => {
+          const marked = page.bookmark !== undefined;
+          if (show === 'marked' && !marked) return null;
           const target = drag && drag.to === i && drag.from !== i;
           return (
             <li key={page.id} className={`relative transition-opacity ${drag?.from === i ? 'opacity-40' : ''}`}>
@@ -102,29 +119,48 @@ export function PagesDrawer() {
                 <PageThumb page={page} width={200} />
               </button>
               <div className="flex items-center justify-between">
-                <span
-                  role="button"
-                  tabIndex={0}
-                  aria-label={`Move page ${i + 1}. Use the arrow keys, or drag`}
-                  title="Drag to reorder"
-                  onPointerDown={startDrag(i)}
-                  onPointerMove={moveDrag}
-                  onPointerUp={endDrag}
-                  onPointerCancel={() => setDrag(null)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'ArrowUp') movePage(i, i - 1);
-                    else if (e.key === 'ArrowDown') movePage(i, i + 1);
-                    else return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                  }}
-                  className="grid size-10 cursor-grab touch-none place-items-center rounded-xl text-ink-soft hover:bg-petal"
-                >
-                  <GripVertical size={17} />
-                </span>
+                {show === 'all' && (
+                  <span
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Move page ${i + 1}. Use the arrow keys, or drag`}
+                    title="Drag to reorder"
+                    onPointerDown={startDrag(i)}
+                    onPointerMove={moveDrag}
+                    onPointerUp={endDrag}
+                    onPointerCancel={() => setDrag(null)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'ArrowUp') movePage(i, i - 1);
+                      else if (e.key === 'ArrowDown') movePage(i, i + 1);
+                      else return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                    }}
+                    className="grid size-10 cursor-grab touch-none place-items-center rounded-xl text-ink-soft hover:bg-petal"
+                  >
+                    <GripVertical size={17} />
+                  </span>
+                )}
                 <span className="text-sm font-bold tabular-nums">{i + 1}</span>
+                <IconButton label={marked ? `Remove bookmark from page ${i + 1}` : `Bookmark page ${i + 1}`} onClick={() => setBookmark(page.id, marked ? null : '')}>
+                  <Bookmark size={17} className={marked ? 'text-rose' : 'text-ink-soft'} fill={marked ? 'currentColor' : 'none'} />
+                </IconButton>
                 <PageMenu index={i} pageId={page.id} />
               </div>
+              {marked && (
+                <input
+                  dir="auto"
+                  value={page.bookmark}
+                  placeholder="Name this page"
+                  aria-label={`Bookmark name for page ${i + 1}`}
+                  maxLength={80}
+                  onChange={(e) => setBookmark(page.id, e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') e.currentTarget.blur();
+                  }}
+                  className="min-h-10 w-full rounded-xl border border-line bg-white px-3 text-sm font-bold outline-none placeholder:font-semibold placeholder:text-ink-soft focus:border-[#e58bab]"
+                />
+              )}
             </li>
           );
         })}

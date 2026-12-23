@@ -11,7 +11,7 @@
  * and ink is always drawn at full device resolution.
  */
 import { newId } from '../lib/id';
-import { commitContent, goToPage, previewContent } from '../state/actions';
+import { commitContent, goToPage, peelTape, previewContent } from '../state/actions';
 import { beginTextEdit, createTextAt, finishTextEdit, resizeTextBox } from '../state/textEditing';
 import { currentPage, getState, setState, subscribe, type AppState } from '../state/store';
 import type { Box, ID, InkTool, Page, PageContent, RawSample, Selection, Stroke, Vec } from '../types';
@@ -36,6 +36,7 @@ import {
   type Transform,
 } from './selection';
 import { LiveStroke } from './smartScript';
+import { clearUnderTapes, drawTapes, paintTape, tapeAt } from './tape';
 import {
   boxesOverlap,
   buildStrokeArt,
@@ -55,6 +56,8 @@ import {
 export const MIN_ZOOM = 0.25;
 export const MAX_ZOOM = 4;
 
+/** How long a laser trail glows behind the pen. */
+const LASER_MS = 1100;
 const HOLD_MS = 450;
 const HOLD_SLOP = 6;
 const SETTLE_MS = 130;
@@ -123,6 +126,7 @@ interface TransformAction {
 interface PanAction {
   kind: 'pan';
   pointerId: number;
+  start: Vec;
   last: Vec;
 }
 interface PinchAction {
@@ -137,7 +141,19 @@ interface TapAction {
   pointerId: number;
   start: Vec;
 }
-type Action = InkAction | EraseAction | LassoAction | TransformAction | PanAction | PinchAction | TapAction;
+interface TapeAction {
+  kind: 'tape';
+  pointerId: number;
+  /** Where it began, on screen. */
+  start: Vec;
+  stroke: Stroke;
+}
+interface LaserAction {
+  kind: 'laser';
+  pointerId: number;
+  start: Vec;
+}
+type Action = TapeAction | LaserAction | InkAction | EraseAction | LassoAction | TransformAction | PanAction | PinchAction | TapAction;
 
 const isTyping = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
@@ -168,6 +184,8 @@ export class CanvasController {
   private lifted: ReadonlySet<ID> = new Set();
   private readonly touches = new Map<number, Vec>();
   private hoverAt: Vec | null = null;
+  /** Recent laser positions. `gap` marks where the pen was put down again. */
+  private trail: { x: number; y: number; t: number; gap: boolean }[] = [];
   private spaceHeld = false;
   private liveFrame = 0;
   private liveDirty = false;
@@ -307,12 +325,14 @@ export class CanvasController {
       this.palm.reset();
     }
     if (next.tool !== prev.tool) {
+      this.trail = [];
       this.cancelAction();
       this.updateCursor();
       this.redrawLive();
     }
     if (!page) return;
     if (page.id !== before?.id) {
+      this.trail = [];
       this.cancelAction();
       const sameSize = before && before.width === page.width && before.height === page.height;
       if (!sameSize || this.atHome) this.goHome();
@@ -520,8 +540,13 @@ export class CanvasController {
         ctx.beginPath();
         ctx.rect(0, 0, page.width, page.height);
         ctx.clip();
-        if (name === 'ink') drawElements(ctx, page.content, { skip, view: visible, onImageReady: () => this.onImageReady(page.id) });
-        else drawHighlights(ctx, page.content, { skip, view: visible });
+        if (name === 'ink') {
+          drawElements(ctx, page.content, { skip, view: visible, onImageReady: () => this.onImageReady(page.id) });
+          drawTapes(ctx, page.content, { skip, view: visible });
+        } else {
+          drawHighlights(ctx, page.content, { skip, view: visible });
+          clearUnderTapes(ctx, page.content, 'nothing', skip);
+        }
       }
       ctx.restore();
     }
@@ -579,6 +604,8 @@ export class CanvasController {
       ctx.clip();
       this.paintActiveStroke(ctx, action);
       ctx.restore();
+    } else if (action?.kind === 'tape') {
+      paintTape(ctx, action.stroke);
     } else if (action?.kind === 'lasso') {
       this.paintLasso(ctx, action.path);
     } else if (action?.kind === 'transform' && action.moved && action.handle !== 'width') {
@@ -586,6 +613,7 @@ export class CanvasController {
     }
     const ring = action?.kind === 'erase' ? action.last : getState().tool === 'eraser' ? this.hoverAt : null;
     if (ring) this.paintEraserRing(ctx, ring);
+    if (this.trail.length > 0) this.paintLaser(ctx);
   }
 
   private paintActiveStroke(ctx: CanvasRenderingContext2D, action: InkAction): void {
@@ -642,7 +670,51 @@ export class CanvasController {
     drawElements(ctx, picked);
     ctx.globalAlpha = 0.6;
     drawHighlights(ctx, picked);
+    ctx.globalAlpha = 1;
+    drawTapes(ctx, picked);
     ctx.restore();
+  }
+
+  /** A glowing trail that thins out and disappears. It is never saved. */
+  private paintLaser(ctx: CanvasRenderingContext2D): void {
+    const now = performance.now();
+    this.trail = this.trail.filter((p) => now - p.t < LASER_MS);
+    const head = this.trail[this.trail.length - 1];
+    const held = this.action?.kind === 'laser';
+    if (!head) return;
+    const px = 1 / this.drawn.scale;
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (const [width, color, alpha] of [
+      [13, getState().settings.laser.color, 0.22],
+      [6, getState().settings.laser.color, 0.9],
+      [2, '#FFFFFF', 0.95],
+    ] as const) {
+      ctx.strokeStyle = color;
+      for (let i = 1; i < this.trail.length; i++) {
+        const a = this.trail[i - 1]!;
+        const b = this.trail[i]!;
+        if (b.gap) continue;
+        const life = 1 - (now - b.t) / LASER_MS;
+        ctx.globalAlpha = alpha * Math.min(1, life * 2);
+        ctx.lineWidth = width * px * (0.35 + 0.65 * life);
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+      // While the pen rests on the page, the dot stays lit.
+      if (held) {
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(head.x, head.y, (width / 2 + 1) * px, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+    if (held) head.t = now;
+    this.redrawLive();
   }
 
   private paintEraserRing(ctx: CanvasRenderingContext2D, at: Vec): void {
@@ -720,6 +792,8 @@ export class CanvasController {
       }
       if (this.touches.size > 2) return;
     }
+    // A finger resting on the page must not keep the pencil from writing.
+    if (e.pointerType === 'pen' && this.action?.kind === 'tap') this.cancelAction();
     if (this.action) return;
     cancelAnimationFrame(this.animation);
 
@@ -728,7 +802,7 @@ export class CanvasController {
     if (e.pointerType === 'mouse' && e.button > 1) return;
     this.capture(e.pointerId);
     if (this.spaceHeld || middle || state.tool === 'hand') {
-      this.action = { kind: 'pan', pointerId: e.pointerId, last: at };
+      this.action = { kind: 'pan', pointerId: e.pointerId, start: at, last: at };
       this.updateCursor();
       return;
     }
@@ -741,7 +815,10 @@ export class CanvasController {
     }
     const drawing = state.tool !== 'lasso' && state.tool !== 'text';
     // With a pencil around, a lone finger may point at things but never draws.
-    if (role === 'gesture' && drawing) return;
+    if (role === 'gesture' && drawing) {
+      this.action = { kind: 'tap', pointerId: e.pointerId, start: at };
+      return;
+    }
 
     if (state.editingTextId) finishTextEdit();
     if (selectionCount(getState().selection) > 0) setState({ selection: EMPTY_SELECTION });
@@ -751,6 +828,14 @@ export class CanvasController {
       this.erase(point, point);
     } else if (state.tool === 'lasso') {
       this.action = { kind: 'lasso', pointerId: e.pointerId, path: [point] };
+    } else if (state.tool === 'laser') {
+      this.action = { kind: 'laser', pointerId: e.pointerId, start: at };
+      this.trail.push({ ...point, t: performance.now(), gap: true });
+    } else if (state.tool === 'tape') {
+      const { color, size } = state.settings.tape;
+      const from = { ...point, p: 0.5 };
+      const stroke: Stroke = { id: newId(), tool: 'tape', color, size, points: [from, from], shape: { type: 'line', smooth: false, closed: false } };
+      this.action = { kind: 'tape', pointerId: e.pointerId, start: at, stroke };
     } else if (state.tool === 'text') {
       this.action = { kind: 'tap', pointerId: e.pointerId, start: at };
     } else {
@@ -812,6 +897,17 @@ export class CanvasController {
         this.setView(this.clampView({ ...this.view, x: this.view.x + at.x - action.last.x, y: this.view.y + at.y - action.last.y }));
         action.last = at;
         break;
+      case 'tape': {
+        const from = action.stroke.points[0]!;
+        const to = snapLineEnd(from, this.toPage(at), 6);
+        action.stroke = { ...action.stroke, points: [from, { ...to, p: 0.5 }] };
+        this.redrawLive();
+        break;
+      }
+      case 'laser':
+        for (const sample of this.samples(e)) this.trail.push({ ...this.toPage(this.toScreen(sample)), t: performance.now(), gap: false });
+        this.redrawLive();
+        break;
       case 'tap':
         break;
     }
@@ -835,6 +931,7 @@ export class CanvasController {
     if (!cancelled && action.kind !== 'pan') this.onMove(e);
     this.action = null;
     const page = this.page;
+    const at = this.toScreen(e);
     switch (action.kind) {
       case 'ink':
         if (page) this.commitInk(action, page);
@@ -848,12 +945,20 @@ export class CanvasController {
       case 'transform':
         if (page) this.finishTransform(action, page);
         break;
+      case 'tape':
+        if (page && !this.tapTape(action.start, at, page)) this.commitTape(action.stroke, page);
+        break;
+      case 'laser':
+        if (page) this.tapTape(action.start, at, page);
+        break;
       case 'pan':
+        if (page) this.tapTape(action.start, at, page);
         this.settle();
         this.updateCursor();
         break;
       case 'tap':
-        if (page && dist(action.start, this.toScreen(e)) < 14) this.tapText(this.toPage(action.start), page);
+        if (!page || dist(action.start, at) >= 14 || this.tapTape(action.start, at, page)) break;
+        if (getState().tool === 'text') this.tapText(this.toPage(action.start), page);
         break;
     }
     if (e.pointerType === 'touch') this.hoverAt = null;
@@ -984,6 +1089,22 @@ export class CanvasController {
     // Ink drawn entirely off the paper would be saved but never seen.
     const sheet: Box = { minX: 0, minY: 0, maxX: page.width, maxY: page.height };
     if (stroke.points.length === 0 || !boxesOverlap(strokeBox(stroke), sheet)) return;
+    commitContent(page.id, { ...page.content, strokes: [...page.content.strokes, stroke] });
+  }
+
+  /** A tap on a tape peels it off or puts it back. True when the press was such a tap. */
+  private tapTape(start: Vec, end: Vec, page: Page): boolean {
+    if (dist(start, end) >= 10) return false;
+    const tape = tapeAt(page.content, this.toPage(start), 4 / this.view.scale);
+    // With the text tool, a peeled tape gives way to the writing under it.
+    if (!tape || (tape.peeled && getState().tool === 'text')) return false;
+    peelTape(page.id, !tape.peeled, tape.id);
+    return true;
+  }
+
+  private commitTape(stroke: Stroke, page: Page): void {
+    const sheet: Box = { minX: 0, minY: 0, maxX: page.width, maxY: page.height };
+    if (pathLength(stroke.points) * this.view.scale < 10 || !boxesOverlap(strokeBox(stroke), sheet)) return;
     commitContent(page.id, { ...page.content, strokes: [...page.content.strokes, stroke] });
   }
 

@@ -77,18 +77,22 @@ When the same page is edited on two devices, the later edit wins. AI keys are no
 | --- | --- |
 | Straighten handwriting | Tap **Beautify** for the whole page, or lasso part of it first |
 | Erase a word without changing tools | Scribble back and forth over it with the pen |
+| Hide an answer while studying | Drag **Study tape** over it. Tap the tape to peek, and again to cover it |
+| Find something | **Search** covers notebook names, bookmarks, typed text and PDF text, not handwriting |
+| Keep a page handy | Tap the ribbon in the top bar, then name it under **Pages**, **Bookmarks** |
+| Point while explaining | **Laser pointer**. The trail fades and is never saved |
 | Draw a clean shape | Draw it and hold the pencil still for half a second |
 | Zoom and move | Two fingers. Swipe sideways past the edge to turn the page |
 | See the whole page, or 100% | Tap the zoom badge |
 | Draw with a finger again | Turn off **Palm rejection** in Settings |
 
-Keyboard: `P` `B` `H` `E` `S` `L` `T` `M` pick tools, `Cmd/Ctrl+Z` undoes, `Cmd/Ctrl+Shift+Z` redoes,
+Keyboard: `P` `B` `H` `E` `S` `C` `L` `T` `X` `M` pick tools, `Cmd/Ctrl+F` searches, `Cmd/Ctrl+Z` undoes, `Cmd/Ctrl+Shift+Z` redoes,
 `Cmd/Ctrl+D` duplicates, `Delete` removes the selection, and holding `Space` moves the page.
 
 ## Where things are
 
 ```
-src/engine/      smartScript, strokeGeometry, autoShape, eraser, paperRenderer, exporter,
+src/engine/      smartScript, strokeGeometry, autoShape, eraser, tape, textSearch, paperRenderer, exporter,
                  canvasController (layers and input), palmRejection, selection, pdf, aiVision
 src/storage/     db (IndexedDB), firebaseSync (optional Firestore)
 src/state/       store, actions, text editing, welcome notebook

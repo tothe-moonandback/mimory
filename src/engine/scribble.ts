@@ -97,7 +97,7 @@ export function scribbledOver(path: readonly Vec[], strokes: readonly Stroke[]):
   let crossings = 0;
   const hit: Stroke[] = [];
   for (const stroke of strokes) {
-    if (stroke.tool === 'highlighter') continue;
+    if (stroke.tool === 'highlighter' || stroke.tool === 'tape') continue;
     const box = centerlineBox(stroke);
     if (!boxesOverlap(box, area)) continue;
     const probes = resample(stroke.points, 24);

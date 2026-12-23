@@ -1,9 +1,9 @@
-import { Check, ChevronLeft, ChevronRight, CloudOff, FileImage, Library as Shelf, PanelRight, Redo2, RefreshCw, Settings, Share, Sticker, Undo2 } from 'lucide-react';
+import { Bookmark, Check, ChevronLeft, ChevronRight, CloudOff, FileImage, Library as Shelf, PanelRight, Redo2, RefreshCw, Search, Settings, Share, Sticker, Undo2 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { CanvasController } from '../engine/canvasController';
 import { selectionCount } from '../engine/selection';
-import { closeNotebook, copySelection, exportNotes, flushSaves, goToPage, redo, removeSelection, setTool, undo } from '../state/actions';
-import { currentNotebook, getState, setState, useApp } from '../state/store';
+import { closeNotebook, copySelection, exportNotes, flushSaves, goToPage, redo, removeSelection, setBookmark, setTool, undo } from '../state/actions';
+import { currentNotebook, currentPage, getState, setState, useApp } from '../state/store';
 import type { ToolId } from '../types';
 import { EMPTY_SELECTION } from '../engine/selection';
 import { CanvasStage } from './CanvasStage';
@@ -12,7 +12,7 @@ import { StickersDrawer } from './StickersDrawer';
 import { ToolDock } from './ToolDock';
 import { IconButton, Popover } from './ui';
 
-const KEYS: Record<string, ToolId> = { p: 'fountain', b: 'ballpoint', h: 'highlighter', e: 'eraser', s: 'shape', l: 'lasso', t: 'text', m: 'hand' };
+const KEYS: Record<string, ToolId> = { p: 'fountain', b: 'ballpoint', h: 'highlighter', e: 'eraser', s: 'shape', c: 'tape', l: 'lasso', t: 'text', x: 'laser', m: 'hand' };
 
 function useShortcuts(): void {
   useEffect(() => {
@@ -25,6 +25,7 @@ function useShortcuts(): void {
       if (command && key === 'z') (e.shiftKey ? redo : undo)();
       else if (command && key === 'y') redo();
       else if (command && key === 'd' && selected) copySelection();
+      else if (command && key === 'f') setState({ modal: { kind: 'search' } });
       else if (command) return;
       else if ((key === 'delete' || key === 'backspace') && selected) removeSelection();
       else if (key === 'escape' && selected) setState({ selection: EMPTY_SELECTION });
@@ -80,6 +81,7 @@ function TopBar() {
   const canRedo = useApp((s) => s.canRedo);
   const pagesOpen = useApp((s) => s.pagesOpen);
   const stickersOpen = useApp((s) => s.stickersOpen);
+  const marked = useApp((s) => currentPage(s)?.bookmark !== undefined);
   return (
     <div className="glass relative z-10 flex h-12 w-full max-w-5xl items-center gap-0.5 rounded-2xl px-1.5">
       <IconButton label="Back to shelf" onClick={() => void closeNotebook()}>
@@ -95,6 +97,9 @@ function TopBar() {
         {title}
       </button>
       <SaveMark />
+      <IconButton label="Search" className="max-[560px]:hidden" onClick={() => setState({ modal: { kind: 'search' } })}>
+        <Search size={19} />
+      </IconButton>
       <span className="flex-1" />
       <div className="flex items-center">
         <IconButton label="Previous page" className="max-[480px]:hidden" disabled={pageIndex === 0} onClick={() => goToPage(pageIndex - 1)}>
@@ -110,6 +115,16 @@ function TopBar() {
         </button>
         <IconButton label="Next page" className="max-[480px]:hidden" disabled={pageIndex >= count - 1} onClick={() => goToPage(pageIndex + 1)}>
           <ChevronRight size={20} />
+        </IconButton>
+        <IconButton
+          label={marked ? 'Remove bookmark' : 'Bookmark this page'}
+          className="max-[560px]:hidden"
+          onClick={() => {
+            const page = currentPage();
+            if (page) setBookmark(page.id, marked ? null : '');
+          }}
+        >
+          <Bookmark size={19} className={marked ? 'text-rose' : ''} fill={marked ? 'currentColor' : 'none'} />
         </IconButton>
       </div>
       <span className="mx-1 h-6 w-px bg-line max-[480px]:hidden" />

@@ -9,6 +9,7 @@ import { addPage, createNotebook, enterAccount, leaveAccount, replaceWithText, r
 import { currentPage, getState, messageOf, setState, toast, updateSettings, useApp, type Modal } from '../state/store';
 import { cloudProblem, notesOwner, sendPasswordReset, syncConfigured } from '../storage/firebaseSync';
 import type { AiProvider, AiSettings, CoverId, ID, PaperTemplate, PaperTint } from '../types';
+import { SearchDialog } from './SearchDialog';
 import { Button, Dialog, IconButton, Segmented, Swatch, Toggle } from './ui';
 
 const close = (): void => setState({ modal: null });
@@ -27,6 +28,8 @@ export function Modals() {
       return <SettingsDialog />;
     case 'account':
       return <AccountDialog />;
+    case 'search':
+      return <SearchDialog />;
     case 'page':
       return <PaperDialog pageId={modal.pageId} />;
     case 'confirm':

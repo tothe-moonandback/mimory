@@ -14,6 +14,7 @@ export type Modal =
   | { kind: 'folder'; folderId?: ID }
   | { kind: 'settings' }
   | { kind: 'account' }
+  | { kind: 'search' }
   | { kind: 'page'; pageId?: ID }
   | { kind: 'confirm'; title: string; body: string; action: string; run: () => void }
   | { kind: 'neatify'; pageId: ID; strokeIds: ID[] };
@@ -56,6 +57,8 @@ const DEFAULT_SETTINGS: ToolSettings = {
   ballpoint: { color: '#332B30', size: 2 },
   highlighter: { color: '#FFD84D', size: 20, tip: 'chisel' },
   shape: { color: '#D9577E', size: 2.4 },
+  tape: { color: '#F2A7BE', size: 34 },
+  laser: { color: '#F0284A' },
   eraser: { mode: 'stroke', size: 20 },
   text: { font: 'caveat', size: 28, color: '#332B30', align: 'start' },
   smoothing: 45,
@@ -84,6 +87,8 @@ function loadPrefs(): Prefs {
         ballpoint: { ...DEFAULT_SETTINGS.ballpoint, ...s?.ballpoint },
         highlighter: { ...DEFAULT_SETTINGS.highlighter, ...s?.highlighter },
         shape: { ...DEFAULT_SETTINGS.shape, ...s?.shape },
+        tape: { ...DEFAULT_SETTINGS.tape, ...s?.tape },
+        laser: { ...DEFAULT_SETTINGS.laser, ...s?.laser },
         eraser: { ...DEFAULT_SETTINGS.eraser, ...s?.eraser },
         text: { ...DEFAULT_SETTINGS.text, ...s?.text },
       },

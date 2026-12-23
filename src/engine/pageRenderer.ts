@@ -4,6 +4,7 @@ import type { Box, ID, Page, PageContent, Sticker } from '../types';
 import { drawPaper } from './paperRenderer';
 import { pdfPageBitmap } from './pdf';
 import { boxesOverlap, highlighterInk, paintStroke, pointsBox, rectCorners, strokeArt, strokeBox } from './strokeGeometry';
+import { drawTapes } from './tape';
 import { drawTextBox, loadFontsFor } from './textLayout';
 
 /* ------------------------------------------------------------------ */
@@ -90,7 +91,7 @@ export interface DrawOptions {
   onImageReady?: () => void;
 }
 
-/** Stickers, pen ink and text, bottom to top, in page units. */
+/** Stickers, pen ink and text, bottom to top, in page units. Tapes go on top, with `drawTapes`. */
 export function drawElements(ctx: CanvasRenderingContext2D, content: PageContent, options: DrawOptions = {}): void {
   const { skip, view, onImageReady } = options;
   for (const sticker of content.stickers) {
@@ -100,7 +101,7 @@ export function drawElements(ctx: CanvasRenderingContext2D, content: PageContent
     drawSticker(ctx, sticker, onImageReady);
   }
   for (const stroke of content.strokes) {
-    if (stroke.tool === 'highlighter' || skip?.has(stroke.id)) continue;
+    if (stroke.tool === 'highlighter' || stroke.tool === 'tape' || skip?.has(stroke.id)) continue;
     if (view && !boxesOverlap(strokeBox(stroke), view)) continue;
     paintStroke(ctx, strokeArt(stroke), stroke.color);
   }
@@ -176,5 +177,6 @@ export async function renderPage(page: Page, scale: number): Promise<HTMLCanvasE
   }
   drawElements(ctx, page.content);
   drawHighlights(ctx, page.content);
+  drawTapes(ctx, page.content);
   return canvas;
 }

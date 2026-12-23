@@ -12,6 +12,7 @@ import {
   selectionCount,
 } from '../engine/selection';
 import { beautifyStrokes } from '../engine/smartScript';
+import { setPeeled } from '../engine/tape';
 import { boxHeight, boxWidth, clamp } from '../engine/strokeGeometry';
 import { cssFont, detectDirection, fontFor } from '../engine/textLayout';
 import { newId } from '../lib/id';
@@ -407,6 +408,7 @@ export function duplicatePage(index: number): void {
   const source = pages[index];
   if (!source) return;
   const copy: Page = { ...source, id: newId(), updatedAt: Date.now() };
+  delete copy.bookmark;
   touchPage(copy);
   setPages(pages.toSpliced(index + 1, 0, copy), index + 1);
 }
@@ -465,6 +467,23 @@ function replacePage(page: Page): void {
 export function setPaper(pageId: ID, template: PaperTemplate, tint: PaperTint): void {
   const page = getState().pages.find((p) => p.id === pageId);
   if (page) replacePage({ ...page, template, tint, updatedAt: Date.now() });
+}
+
+/** Bookmarks a page, renames its bookmark, or removes it with `null`. */
+export function setBookmark(pageId: ID, name: string | null): void {
+  const page = getState().pages.find((p) => p.id === pageId);
+  if (!page) return;
+  const next: Page = { ...page, updatedAt: Date.now() };
+  if (name === null) delete next.bookmark;
+  else next.bookmark = name;
+  replacePage(next);
+}
+
+/** Peels tape off, or puts it back. Not an undo step: undo is for what she wrote. */
+export function peelTape(pageId: ID, peeled: boolean, id?: ID): void {
+  const page = getState().pages.find((p) => p.id === pageId);
+  const content = page && setPeeled(page.content, peeled, id);
+  if (page && content !== page.content) replacePage({ ...page, content: content!, updatedAt: Date.now() });
 }
 
 /* ------------------------------------------------------------------ */
@@ -558,7 +577,10 @@ export function startNeatify(): void {
   const page = currentPage();
   const { selection } = getState();
   if (!page) return;
-  if (selection.strokeIds.length === 0) {
+  const strokeIds = selectedStrokes(page.content, selection)
+    .filter((s) => s.tool !== 'tape')
+    .map((s) => s.id);
+  if (strokeIds.length === 0) {
     toast('Lasso some handwriting first, then tap AI Neatify.');
     return;
   }
@@ -569,7 +591,7 @@ export function startNeatify(): void {
     });
     return;
   }
-  setState({ modal: { kind: 'neatify', pageId: page.id, strokeIds: selection.strokeIds } });
+  setState({ modal: { kind: 'neatify', pageId: page.id, strokeIds } });
 }
 
 /** Swaps messy strokes for a text box in the same place, colour and approximate size. */

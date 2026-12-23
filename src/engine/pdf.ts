@@ -69,6 +69,23 @@ export async function readPdfPages(data: ArrayBuffer): Promise<{ width: number; 
   }
 }
 
+/** The words on each page of a PDF. Scanned pages have none. */
+export async function readPdfText(data: ArrayBuffer): Promise<string[]> {
+  const doc = await open(data);
+  try {
+    const out: string[] = [];
+    for (let i = 1; i <= doc.numPages; i++) {
+      const page = await doc.getPage(i);
+      const { items } = await page.getTextContent();
+      out.push(items.map((item) => ('str' in item ? item.str + (item.hasEOL ? '\n' : '') : '')).join(''));
+      page.cleanup();
+    }
+    return out;
+  } finally {
+    await doc.loadingTask.destroy();
+  }
+}
+
 /** Zoom tiers, in device pixels per page unit. */
 const TIERS = [0.3, 0.75, 1.5, 2.25, 3.2, 4.2];
 /** iPadOS refuses canvases above about 16.7 megapixels. */

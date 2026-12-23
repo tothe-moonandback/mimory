@@ -322,7 +322,7 @@ export interface BeautifyResult {
   report: BeautifyReport;
 }
 
-const isHandwriting = (s: Stroke): boolean => !s.shape && s.tool !== 'highlighter' && s.points.length > 0;
+const isHandwriting = (s: Stroke): boolean => !s.shape && s.tool !== 'highlighter' && s.tool !== 'tape' && s.points.length > 0;
 
 /** Typical letter height. Every other threshold is relative to this. */
 export function letterHeight(boxes: readonly Box[]): number {

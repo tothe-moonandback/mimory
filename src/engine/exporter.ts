@@ -3,6 +3,7 @@ import { getAsset } from '../storage/db';
 import type { Page } from '../types';
 import { drawElements, drawHighlights, makeCanvas, preparePage, releaseCanvas, renderPage } from './pageRenderer';
 import { UNITS_PER_POINT } from './pdf';
+import { clearUnderTapes, drawTapes } from './tape';
 
 /** 288 pixels per inch, about the finest an iPad can hold for one A4 page. */
 const PRINT_SCALE = 3;
@@ -43,8 +44,10 @@ async function layerPng(page: Page, layer: 'elements' | 'highlights'): Promise<A
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, page.width, page.height);
     drawHighlights(ctx, page.content);
+    clearUnderTapes(ctx, page.content, 'white');
   } else {
     drawElements(ctx, page.content);
+    drawTapes(ctx, page.content);
   }
   try {
     return await (await toBlob(canvas, 'image/png')).arrayBuffer();

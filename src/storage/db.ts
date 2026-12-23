@@ -94,12 +94,16 @@ export async function isAssetUsed(id: ID): Promise<boolean> {
   return false;
 }
 
+/** Where the words of an imported PDF are kept for searching. Only on this device. */
+export const pdfTextKey = (assetId: ID): string => `pdf-text:${assetId}`;
+
 /** Deletes records, leaving a marker so other devices delete them too. */
 export async function removeRecords(kind: RecordKind, ids: readonly ID[], deletedAt = Date.now()): Promise<void> {
-  const tx = (await db()).transaction([kind, 'tombstones'], 'readwrite');
+  const tx = (await db()).transaction([kind, 'tombstones', 'meta'], 'readwrite');
   await Promise.all([
     ...ids.map((id) => tx.objectStore(kind).delete(id)),
     ...ids.map((id) => tx.objectStore('tombstones').put({ id, kind, deletedAt })),
+    ...(kind === 'assets' ? ids.map((id) => tx.objectStore('meta').delete(pdfTextKey(id))) : []),
     tx.done,
   ]);
 }
