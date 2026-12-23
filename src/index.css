@@ -20,11 +20,18 @@
 
 @layer base {
   html,
-  body,
-  #root {
+  body {
     height: 100%;
   }
+  /* Pinned to the screen, so iPadOS cannot drag or bounce the whole app. */
+  #root {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+  }
   html {
+    overflow: hidden;
+    overscroll-behavior: none;
     -webkit-text-size-adjust: 100%;
   }
   body {

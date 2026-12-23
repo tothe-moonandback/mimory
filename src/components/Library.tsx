@@ -23,7 +23,7 @@ export function Library() {
   const tabs = [...folders].sort((a, b) => Number(b.favorite) - Number(a.favorite) || a.createdAt - b.createdAt);
 
   return (
-    <div className="h-full overflow-y-auto overscroll-contain bg-cream">
+    <main className="flex h-full flex-col overflow-hidden bg-cream">
       <Header onImport={() => picker.current?.click()} />
       <input
         ref={picker}
@@ -37,8 +37,9 @@ export function Library() {
           if (file) void importPdf(file);
         }}
       />
-      <main className="mx-auto max-w-6xl px-5 pb-16 sm:px-8">
-        <nav aria-label="Folders" className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 py-3">
+      {/* Only the shelves scroll. The title and the folder tabs stay where they are. */}
+      <div className="relative z-10 mx-auto w-full max-w-6xl shrink-0 bg-cream px-5 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-5 after:bg-linear-to-b after:from-cream after:to-transparent sm:px-8">
+        <nav aria-label="Folders" className="-mx-1 flex touch-pan-x items-center gap-2 overflow-x-auto overflow-y-hidden overscroll-none px-1 py-3 [scrollbar-width:none]">
           <FolderTab label="All notebooks" count={notebooks.length} active={filter.kind === 'all'} onClick={() => setState({ filter: { kind: 'all' } })} />
           <FolderTab
             label="Favourites"
@@ -68,7 +69,7 @@ export function Library() {
         </nav>
 
         {folder && (
-          <div className="flex items-center gap-1 pt-2">
+          <div className="flex items-center gap-1 pb-1">
             <h2 dir="auto" className="me-2 font-display text-xl font-bold">
               {folder.title}
             </h2>
@@ -96,22 +97,26 @@ export function Library() {
             </IconButton>
           </div>
         )}
+      </div>
 
-        {filter.kind === 'favorites' && visible.length === 0 ? (
-          <EmptyShelf title="No favourites yet" body="Tap the heart under a notebook to keep it here." />
-        ) : (
-          <div className="shelves mt-2 grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))]">
-            {filter.kind !== 'favorites' && <NewNotebook />}
-            {visible.map((n) => (
-              <NotebookCard key={n.id} notebook={n} />
-            ))}
-          </div>
-        )}
-        {filter.kind === 'folder' && visible.length === 0 && (
-          <EmptyShelf title="This folder is ready to fill" body="Make a new notebook, or move one here from its Edit menu." />
-        )}
-      </main>
-    </div>
+      <div key={folder?.id ?? filter.kind} data-testid="shelves" className="min-h-0 flex-1 overflow-y-auto overscroll-none [scrollbar-width:none]">
+        <div className="mx-auto max-w-6xl px-5 pb-16 sm:px-8">
+          {filter.kind === 'favorites' && visible.length === 0 ? (
+            <EmptyShelf title="No favourites yet" body="Tap the heart under a notebook to keep it here." />
+          ) : (
+            <div className="shelves mt-2 grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))]">
+              {filter.kind !== 'favorites' && <NewNotebook />}
+              {visible.map((n) => (
+                <NotebookCard key={n.id} notebook={n} />
+              ))}
+            </div>
+          )}
+          {filter.kind === 'folder' && visible.length === 0 && (
+            <EmptyShelf title="This folder is ready to fill" body="Make a new notebook, or move one here from its Edit menu." />
+          )}
+        </div>
+      </div>
+    </main>
   );
 }
 
@@ -120,7 +125,7 @@ function Header({ onImport }: { onImport: () => void }) {
   const title = NICKNAMES[nickname % NICKNAMES.length]!;
   const arabic = detectDirection(title) === 'rtl';
   return (
-    <header className="relative overflow-hidden bg-linear-to-b from-[#fbdfe9] via-petal to-cream pt-[env(safe-area-inset-top)]">
+    <header className="relative shrink-0 overflow-hidden bg-linear-to-b from-[#fbdfe9] via-petal to-cream pt-[env(safe-area-inset-top)]">
       <svg viewBox="0 0 420 120" className="pointer-events-none absolute top-1 right-3 h-[78px] w-auto max-sm:opacity-40 lg:right-[max(1rem,calc(50%-560px))]" aria-hidden="true">
         <SunCrest x={352} y={62} scale={0.86} soft />
         <Lantern x={262} y={48} scale={0.62} opacity={0.9} />
