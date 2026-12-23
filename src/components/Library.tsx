@@ -8,7 +8,7 @@ import { setState, useApp } from '../state/store';
 import type { Notebook } from '../types';
 import { Button, IconButton, Popover } from './ui';
 
-const NICKNAMES = ["Mariam's Notes", "Mimi's Study Space", 'دفاتر مريومه ✨'];
+const NICKNAMES = ['Mimory', "Mariam's Notes", "Mimi's Study Space", 'دفاتر مريومه ✨'];
 
 export function Library() {
   const folders = useApp((s) => s.folders);

@@ -106,7 +106,7 @@ class SourcePdfs {
 export async function exportPdf(title: string, pages: readonly Page[], onProgress?: (done: number) => void): Promise<Blob> {
   const doc = await PDFDocument.create();
   doc.setTitle(title);
-  doc.setCreator("Mariam's Notes");
+  doc.setCreator('Mimory');
   const sources = new SourcePdfs(doc);
   let done = 0;
   for (const page of pages) {

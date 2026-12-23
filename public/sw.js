@@ -1,5 +1,5 @@
 /* Offline support: the app shell and everything it has loaded once keeps working without a network. */
-const CACHE = 'mariam-notes-v1';
+const CACHE = 'mimory-v1';
 // Module scripts send an Origin header, so honouring Vary would miss files cached at install.
 const MATCH = { ignoreVary: true };
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
@@ -32,7 +32,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
       const names = await caches.keys();
-      await Promise.all(names.filter((n) => n !== CACHE).map((n) => caches.delete(n)));
+      await Promise.all(names.filter((n) => n.startsWith('mimory-') && n !== CACHE).map((n) => caches.delete(n)));
       await self.clients.claim();
     })(),
   );

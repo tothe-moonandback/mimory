@@ -1,6 +1,6 @@
-# Mariam's Notes
+# Mimory
 
-A handwriting notebook for iPad that runs in the browser. It has pressure-sensitive ink, Smart Script
+Mariam's handwriting notebook for iPad. It runs in the browser, with pressure-sensitive ink, Smart Script
 handwriting clean-up, PDF annotation, stickers and English and Arabic text. Notes are stored on the
 device and work offline.
 
