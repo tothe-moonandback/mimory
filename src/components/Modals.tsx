@@ -5,9 +5,9 @@ import { loadAiSettings, readHandwriting, saveAiSettings } from '../engine/aiVis
 import { makeCanvas } from '../engine/pageRenderer';
 import { drawPaper, PAGE_HEIGHT, PAGE_WIDTH, TEMPLATES, TINTS } from '../engine/paperRenderer';
 import { detectDirection } from '../engine/textLayout';
-import { addPage, createNotebook, replaceWithText, runSync, saveFolder, setPaper, updateNotebook } from '../state/actions';
+import { addPage, createNotebook, enterAccount, leaveAccount, replaceWithText, runSync, saveFolder, setPaper, updateNotebook } from '../state/actions';
 import { currentPage, getState, messageOf, setState, toast, updateSettings, useApp, type Modal } from '../state/store';
-import { getSyncCode, isSyncCode, setSyncCode, syncConfigured } from '../storage/firebaseSync';
+import { cloudProblem, notesOwner, sendPasswordReset, syncConfigured } from '../storage/firebaseSync';
 import type { AiProvider, AiSettings, CoverId, ID, PaperTemplate, PaperTint } from '../types';
 import { Button, Dialog, IconButton, Segmented, Swatch, Toggle } from './ui';
 
@@ -25,6 +25,8 @@ export function Modals() {
       return <FolderDialog folderId={modal.folderId} />;
     case 'settings':
       return <SettingsDialog />;
+    case 'account':
+      return <AccountDialog />;
     case 'page':
       return <PaperDialog pageId={modal.pageId} />;
     case 'confirm':
@@ -285,6 +287,7 @@ const PROVIDERS: Record<AiProvider, { name: string; url: string; host: string; k
 
 function SettingsDialog() {
   const settings = useApp((s) => s.settings);
+  const account = useApp((s) => s.account);
   const [ai, setAi] = useState<AiSettings>(loadAiSettings);
   const [visible, setVisible] = useState(false);
   const provider = PROVIDERS[ai.provider];
@@ -342,48 +345,157 @@ function SettingsDialog() {
       </section>
 
       <section className="mt-4 border-t border-line pt-4">
-        <h3 className="font-display text-lg font-bold">Cloud sync</h3>
-        {syncConfigured ? <SyncSettings /> : <p className="mt-1 text-sm text-ink-soft">Sync is off. Everything is saved on this device only, so export a PDF now and then as a backup.</p>}
+        <h3 className="font-display text-lg font-bold">Account and backup</h3>
+        {syncConfigured ? (
+          <>
+            <p className="mt-1 mb-3 text-sm text-ink-soft">{account ? `Backing up to ${account}.` : 'Notes are saved on this device only. Sign in to get them back if the app is deleted.'}</p>
+            <Button onClick={() => setState({ modal: { kind: 'account' } })}>{account ? 'Open account' : 'Sign in'}</Button>
+          </>
+        ) : (
+          <p className="mt-1 text-sm text-ink-soft">Everything is saved on this device only, so export a PDF now and then as a backup.</p>
+        )}
       </section>
     </Dialog>
   );
 }
 
-function SyncSettings() {
+/* ----------------------------- account ------------------------------ */
+
+function AccountDialog() {
+  const account = useApp((s) => s.account);
+  return (
+    <Dialog title={account ? 'Your account' : 'Keep your notes safe'} onClose={close}>
+      {account ? <SignedIn email={account} /> : <SignInForm />}
+    </Dialog>
+  );
+}
+
+function SignedIn({ email }: { email: string }) {
   const state = useApp((s) => s.syncState);
-  const [code, setCode] = useState('');
-  const [entered, setEntered] = useState('');
-  useEffect(() => {
-    void getSyncCode().then(setCode);
-  }, []);
+  const syncedAt = useApp((s) => s.syncedAt);
+  const [leaving, setLeaving] = useState(false);
+  const when = syncedAt && new Date(syncedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
   return (
     <>
-      <p className="mt-1 text-sm text-ink-soft">Enter this code on another device to share the same notebooks. Anyone who has it can read them, so keep it private.</p>
-      <div className="mt-2 flex items-center gap-1">
-        <code className="min-w-0 flex-1 truncate rounded-xl bg-petal px-3 py-2.5 text-sm select-text">{code}</code>
-        <IconButton label="Copy sync code" onClick={() => void navigator.clipboard.writeText(code).then(() => toast('Sync code copied.', 'success'))}>
-          <Copy size={18} />
-        </IconButton>
-      </div>
-      <div className="mt-2 flex gap-2">
-        <input aria-label="Code from another device" placeholder="Code from another device" className={FIELD} value={entered} autoCapitalize="off" spellCheck={false} onChange={(e) => setEntered(e.target.value.trim().toLowerCase())} />
+      <p className="font-bold break-words select-text">{email}</p>
+      <p role="status" className={`mt-1 ${state === 'error' ? 'text-[#a8283b]' : 'text-ink-soft'}`}>
+        {state === 'syncing' ? 'Backing up…' : state === 'error' ? 'The last backup didn’t finish. It tries again by itself.' : 'Your notes are backed up as you write.'}
+        {when && state !== 'syncing' && ` Last backup: ${when}.`}
+      </p>
+      <p className="mt-3 text-sm text-ink-soft">On a new iPad, or after deleting the app, sign in with this email and everything comes back.</p>
+      <div className="mt-6 flex flex-wrap justify-end gap-2">
         <Button
-          disabled={!isSyncCode(entered)}
+          disabled={leaving}
           onClick={() => {
-            void setSyncCode(entered).then(() => {
-              setCode(entered);
-              setEntered('');
-              return runSync(true);
-            });
+            setLeaving(true);
+            leaveAccount().then(
+              () => toast('Signed out. The notes are still on this device.'),
+              (e: unknown) => toast(cloudProblem(e), 'error'),
+            ).finally(() => setLeaving(false));
           }}
         >
-          Link
+          Sign out
+        </Button>
+        <Button tone="primary" disabled={state === 'syncing' || leaving} onClick={() => void runSync(true)}>
+          <RefreshCw size={16} className={state === 'syncing' ? 'animate-spin' : ''} /> Back up now
         </Button>
       </div>
-      <Button className="mt-3" disabled={state === 'syncing'} onClick={() => void runSync(true)}>
-        <RefreshCw size={16} className={state === 'syncing' ? 'animate-spin' : ''} /> Sync now
-      </Button>
     </>
+  );
+}
+
+function SignInForm() {
+  const [mode, setMode] = useState<'create' | 'existing'>('create');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [visible, setVisible] = useState(false);
+  const [waiting, setWaiting] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [owner, setOwner] = useState<string | null>(null);
+  useEffect(() => {
+    void notesOwner().then((o) => {
+      if (!o) return;
+      setOwner(o.email);
+      setEmail(o.email);
+      setMode('existing');
+    });
+  }, []);
+  const creating = mode === 'create';
+  const address = email.trim();
+  const foreign = owner !== null && address.includes('@') && address.toLowerCase() !== owner.toLowerCase();
+
+  const attempt = (work: Promise<void>): void => {
+    setWaiting(true);
+    setProblem(null);
+    work.catch((e: unknown) => setProblem(cloudProblem(e))).finally(() => setWaiting(false));
+  };
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (creating && password.length < 8) return setProblem('Choose a longer password, at least 8 characters.');
+        attempt(enterAccount(mode, address, password));
+      }}
+    >
+      <p className="mb-4 text-ink-soft">With an account, your notebooks come back if the app is deleted, and open on your other devices too.</p>
+      <Segmented
+        label="Account"
+        value={mode}
+        options={[
+          { id: 'create', label: 'New account' },
+          { id: 'existing', label: 'Sign in' },
+        ]}
+        onChange={(m) => {
+          setMode(m);
+          setProblem(null);
+        }}
+      />
+      <label className="mt-4 block font-bold">
+        Email
+        <input type="email" required autoComplete="username" autoCapitalize="off" spellCheck={false} className={`${FIELD} mt-1.5 font-normal`} value={email} onChange={(e) => setEmail(e.target.value)} />
+      </label>
+      <div className="mt-3">
+        <label htmlFor="account-password" className="font-bold">
+          Password
+        </label>
+        <span className="mt-1.5 flex gap-1">
+          <input
+            id="account-password"
+            type={visible ? 'text' : 'password'}
+            required
+            autoComplete={creating ? 'new-password' : 'current-password'}
+            className={FIELD}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+          <IconButton type="button" label={visible ? 'Hide password' : 'Show password'} className="size-11" onClick={() => setVisible(!visible)}>
+            {visible ? <EyeOff size={18} /> : <Eye size={18} />}
+          </IconButton>
+        </span>
+        {creating && <p className="mt-1.5 text-sm text-ink-soft">At least 8 characters.</p>}
+      </div>
+      {foreign && <p className="mt-3 rounded-xl bg-[#fff4d6] px-3.5 py-2.5 text-sm">The notes on this device belong to {owner}. They will be copied into this account too.</p>}
+      {problem && (
+        <p role="alert" className="mt-3 font-semibold text-[#a8283b]">
+          {problem}
+        </p>
+      )}
+      <div className="mt-6 flex flex-wrap items-center justify-end gap-2">
+        {!creating && (
+          <Button
+            type="button"
+            disabled={waiting || !address}
+            onClick={() => attempt(sendPasswordReset(address).then(() => toast('If this email has an account, a reset link is on its way.')))}
+          >
+            Forgot password
+          </Button>
+        )}
+        <Button type="submit" tone="primary" disabled={waiting}>
+          {waiting && <LoaderCircle size={17} className="animate-spin" />}
+          {creating ? 'Create account' : 'Sign in'}
+        </Button>
+      </div>
+    </form>
   );
 }
 

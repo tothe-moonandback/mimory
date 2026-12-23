@@ -97,4 +97,17 @@ describe('cloud sync merge', () => {
     await a.db.putPages([page('p1', 10), page('p2', 12), page('p3', 14)]);
     expect((await a.db.getPages(notebook(['p2', 'p1'], 10))).map((p) => p.id)).toEqual(['p2', 'p1', 'p3']);
   });
+
+  it('removes the sample notebook from a new device only while nothing was written in it', async () => {
+    const leftAfter = async (edited: boolean) => {
+      const { db } = await device();
+      await db.putPages(['w1', 'w2', 'w3'].map((id, i) => ({ ...page(id, edited && i === 0 ? 99 : 7), notebookId: 'w' })));
+      await db.putNotebook({ ...notebook(['w1', 'w2', 'w3'], 50), id: 'w', createdAt: 7 });
+      await db.setMeta('seeded', 'w');
+      await db.dropUntouchedWelcome();
+      return (await db.localIndex()).length;
+    };
+    expect(await leftAfter(false)).toBe(0);
+    expect(await leftAfter(true)).toBe(4);
+  });
 });

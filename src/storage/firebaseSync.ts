@@ -1,10 +1,10 @@
 /**
- * Optional cloud sync. Without VITE_FIREBASE_* values nothing here runs and the Firebase
+ * Optional account that keeps a copy of the notes in the cloud. Without VITE_FIREBASE_* values nothing here runs and the Firebase
  * SDK is never downloaded. Merging is last-write-wins per record: each folder, notebook,
  * page and file is its own record, so edits to different pages never collide.
  */
 import type { Asset, ID, RecordKind } from '../types';
-import { getMeta, getRecord, localIndex, putRecord, removeRecords, restoreTombstone, setMeta, type IndexEntry } from './db';
+import { dropUntouchedWelcome, getMeta, getRecord, localIndex, putRecord, removeRecords, restoreTombstone, setMeta, type IndexEntry } from './db';
 
 export interface RemoteEntry extends IndexEntry {
   /** How many pieces the payload is split into. */
@@ -15,7 +15,8 @@ export interface RemoteEntry extends IndexEntry {
 export interface RemoteStore {
   list(): Promise<RemoteEntry[]>;
   read(entry: RemoteEntry): Promise<string>;
-  write(entry: IndexEntry, payload: string | null): Promise<void>;
+  /** Stores a record, or with no payload marks it deleted. `oldChunks` is the size of the copy it replaces. */
+  write(entry: IndexEntry, payload: string | null, oldChunks: number): Promise<void>;
 }
 
 const keyOf = (e: { kind: RecordKind; id: ID }): string => `${e.kind}_${e.id}`;
@@ -82,14 +83,14 @@ export async function mergeWith(remote: RemoteStore): Promise<SyncResult> {
     if (theirs ? theirs.updatedAt >= entry.updatedAt : entry.deleted) continue;
     const value = entry.deleted ? null : await getRecord(entry.kind, entry.id);
     if (value === undefined) continue;
-    await remote.write(entry, value && encodeRecord(entry.kind, value));
+    await remote.write(entry, value && encodeRecord(entry.kind, value), theirs?.chunks ?? 0);
     result.pushed++;
   }
   return result;
 }
 
 /* ------------------------------------------------------------------ */
-/* Firestore                                                           */
+/* Firebase                                                            */
 /* ------------------------------------------------------------------ */
 
 const env = import.meta.env;
@@ -105,24 +106,112 @@ const config = {
 /** True when the build has a Firebase project. Otherwise notes stay on this device. */
 export const syncConfigured = Boolean(config.apiKey && config.projectId && config.appId);
 
+export interface Account {
+  uid: ID;
+  email: string;
+}
+
+async function connect() {
+  const [{ initializeApp }, sdk] = await Promise.all([import('firebase/app'), import('firebase/auth')]);
+  const app = initializeApp(config);
+  const auth = sdk.initializeAuth(app, { persistence: [sdk.indexedDBLocalPersistence, sdk.browserLocalPersistence] });
+  await auth.authStateReady();
+  return { app, auth, sdk };
+}
+let connection: ReturnType<typeof connect> | null = null;
+
+function firebase(): ReturnType<typeof connect> {
+  connection ??= connect().catch((error: unknown) => {
+    connection = null;
+    throw error;
+  });
+  return connection;
+}
+
+/** The account in use, remembered here so the app can start without a network. */
+export const savedAccount = (): Promise<Account | undefined> => getMeta<Account>('account');
+
+/** Whose notes these are. Stays set after signing out. */
+export const notesOwner = (): Promise<Account | undefined> => getMeta<Account>('owner');
+
+export async function signIn(mode: 'create' | 'existing', email: string, password: string): Promise<Account> {
+  const { auth, sdk } = await firebase();
+  const enter = mode === 'create' ? sdk.createUserWithEmailAndPassword : sdk.signInWithEmailAndPassword;
+  const { user } = await enter(auth, email, password);
+  const account = { uid: user.uid, email: user.email ?? email };
+  await setMeta('account', account);
+  await setMeta('owner', account);
+  return account;
+}
+
+export async function signOut(): Promise<void> {
+  const { auth, sdk } = await firebase();
+  await sdk.signOut(auth);
+  await setMeta('account', undefined);
+}
+
+export async function sendPasswordReset(email: string): Promise<void> {
+  const { auth, sdk } = await firebase();
+  await sdk.sendPasswordResetEmail(auth, email);
+}
+
+const PROBLEMS: Record<string, string> = {
+  'auth/invalid-credential': 'That email and password don’t match an account.',
+  'auth/wrong-password': 'That email and password don’t match an account.',
+  'auth/user-not-found': 'That email and password don’t match an account.',
+  'auth/invalid-email': 'Check the email address.',
+  'auth/email-already-in-use': 'This email already has an account. Choose Sign in.',
+  'auth/weak-password': 'Choose a longer password, at least 8 characters.',
+  'auth/password-does-not-meet-requirements': 'Choose a longer password, at least 8 characters.',
+  'auth/too-many-requests': 'Too many tries. Wait a few minutes, then try again.',
+  'auth/network-request-failed': 'There is no connection. Try again when you are online.',
+  'auth/admin-restricted-operation': 'New accounts are turned off for this app.',
+  'auth/operation-not-allowed': 'New accounts are turned off for this app.',
+  'permission-denied': 'The cloud refused the notes. Check the Firestore rules.',
+  'resource-exhausted': 'The free cloud limit for today is used up. It resets tomorrow.',
+  unavailable: 'There is no connection. Try again when you are online.',
+};
+
+/** A Firebase error in words that say what to do. */
+export function cloudProblem(error: unknown): string {
+  const code = (error as { code?: unknown } | null)?.code;
+  const known = typeof code === 'string' ? PROBLEMS[code] : undefined;
+  return known ?? (error instanceof Error ? error.message : String(error));
+}
+
 /** Firestore documents hold at most 1 MiB; Arabic text takes up to 3 bytes a character. */
 const CHUNK = 320_000;
+/** Server times of neighbouring writes can land slightly out of order. */
+const OVERLAP = 60_000;
 
-async function firestoreStore(code: string): Promise<RemoteStore> {
-  const [{ initializeApp, getApps }, { getAuth, signInAnonymously }, fs] = await Promise.all([
-    import('firebase/app'),
-    import('firebase/auth'),
-    import('firebase/firestore'),
-  ]);
-  const app = getApps()[0] ?? initializeApp(config);
-  await signInAnonymously(getAuth(app));
+interface CloudIndex {
+  at: number;
+  entries: RemoteEntry[];
+}
+const cloudIndexKey = (uid: ID): string => `cloudIndex:${config.projectId}:${uid}`;
+
+/** One account's notes. The Firestore rules let nobody but that account read or write them. */
+async function firestoreStore(uid: ID): Promise<RemoteStore> {
+  const [{ app }, fs] = await Promise.all([firebase(), import('firebase/firestore/lite')]);
   const store = fs.getFirestore(app);
-  const index = fs.collection(store, 'vaults', code, 'index');
-  const chunk = (key: string, i: number) => fs.doc(store, 'vaults', code, 'chunks', `${key}_${i}`);
+  const index = fs.collection(store, 'users', uid, 'index');
+  const chunk = (key: string, i: number) => fs.doc(store, 'users', uid, 'chunks', `${key}_${i}`);
   return {
+    // Only what changed since last time is downloaded, which keeps well inside the free daily limit.
     async list() {
-      const snapshot = await fs.getDocs(index);
-      return snapshot.docs.map((d) => d.data() as RemoteEntry);
+      const known = await getMeta<CloudIndex>(cloudIndexKey(uid));
+      const since = known && fs.where('at', '>', fs.Timestamp.fromMillis(known.at - OVERLAP));
+      const found = await fs.getDocs(since ? fs.query(index, since) : index);
+      const entries = new Map((known?.entries ?? []).map((e) => [keyOf(e), e]));
+      let at = known?.at ?? 0;
+      for (const d of found.docs) {
+        const { at: written, ...entry } = d.data() as RemoteEntry & { at: { toMillis(): number } };
+        entries.set(keyOf(entry), entry);
+        at = Math.max(at, written.toMillis());
+      }
+      const all = [...entries.values()];
+      if (at > 0) await setMeta(cloudIndexKey(uid), { at, entries: all } satisfies CloudIndex);
+      return all;
     },
     async read(entry) {
       const parts = await Promise.all(
@@ -136,7 +225,7 @@ async function firestoreStore(code: string): Promise<RemoteStore> {
       );
       return parts.join('');
     },
-    async write(entry, payload) {
+    async write(entry, payload, oldChunks) {
       const key = keyOf(entry);
       const chunks = payload === null ? 0 : Math.max(1, Math.ceil(payload.length / CHUNK));
       for (let i = 0; i < chunks; i++) {
@@ -144,34 +233,29 @@ async function firestoreStore(code: string): Promise<RemoteStore> {
       }
       const { kind, id, updatedAt, deleted } = entry;
       // The index entry is written last, so readers only ever see complete records.
-      await fs.setDoc(fs.doc(index, key), { kind, id, updatedAt, deleted, chunks });
+      await fs.setDoc(fs.doc(index, key), { kind, id, updatedAt, deleted, chunks, at: fs.serverTimestamp() });
+      // Then whatever the old version no longer needs goes: deleted notes leave the cloud too.
+      for (let i = chunks; i < oldChunks; i++) await fs.deleteDoc(chunk(key, i));
     },
   };
-}
-
-/** The private code that links devices. Anyone who has it can read the notes. */
-export async function getSyncCode(): Promise<string> {
-  let code = await getMeta<string>('syncCode');
-  if (!code) {
-    const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
-    const bytes = crypto.getRandomValues(new Uint8Array(24));
-    code = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
-    await setMeta('syncCode', code);
-  }
-  return code;
-}
-
-export const isSyncCode = (code: string): boolean => /^[a-z0-9]{20,40}$/.test(code);
-
-export async function setSyncCode(code: string): Promise<void> {
-  await setMeta('syncCode', code);
 }
 
 let running: Promise<SyncResult> | null = null;
 
 /** Syncs once. Calls made while a sync is running share its result. */
 export function syncNow(): Promise<SyncResult> {
-  running ??= (async () => mergeWith(await firestoreStore(await getSyncCode())))().finally(() => {
+  running ??= (async () => {
+    const { auth } = await firebase();
+    const uid = auth.currentUser?.uid;
+    if (!uid) throw new Error('Sign in again to keep backing up.');
+    const remote = await firestoreStore(uid);
+    if (!(await getMeta(cloudIndexKey(uid)))) {
+      // First sync on this device: the account's notebooks replace the sample one.
+      const cloud = await remote.list();
+      if (cloud.some((e) => e.kind === 'notebooks')) await dropUntouchedWelcome();
+    }
+    return mergeWith(remote);
+  })().finally(() => {
     running = null;
   });
   return running;

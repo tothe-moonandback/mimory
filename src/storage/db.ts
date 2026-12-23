@@ -12,6 +12,8 @@ interface NotesSchema extends DBSchema {
 }
 
 const NAME = 'mariams-notes';
+/** How many pages the sample notebook starts with. */
+export const WELCOME_PAGES = 3;
 let connection: Promise<IDBPDatabase<NotesSchema>> | null = null;
 
 function db(): Promise<IDBPDatabase<NotesSchema>> {
@@ -116,6 +118,20 @@ export async function removeNotebook(id: ID): Promise<void> {
   if (pdfs.size === 0) return;
   for (const page of await database.getAll('pages')) if (page.pdf) pdfs.delete(page.pdf.assetId);
   if (pdfs.size > 0) await removeRecords('assets', [...pdfs]);
+}
+
+/**
+ * Removes the sample notebook if nothing was written in it. No deletion marker is left,
+ * because this only tidies up a new device.
+ */
+export async function dropUntouchedWelcome(): Promise<void> {
+  const id = await getMeta<ID | boolean>('seeded');
+  if (typeof id !== 'string') return;
+  const database = await db();
+  const [notebook, pages] = await Promise.all([database.get('notebooks', id), database.getAllFromIndex('pages', 'notebook', id)]);
+  if (!notebook || pages.length !== WELCOME_PAGES || pages.some((p) => p.updatedAt !== notebook.createdAt)) return;
+  const tx = database.transaction(['notebooks', 'pages'], 'readwrite');
+  await Promise.all([tx.objectStore('notebooks').delete(id), ...pages.map((p) => tx.objectStore('pages').delete(p.id)), tx.done]);
 }
 
 export interface IndexEntry {

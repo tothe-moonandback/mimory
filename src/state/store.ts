@@ -13,6 +13,7 @@ export type Modal =
   | { kind: 'notebook'; notebookId?: ID }
   | { kind: 'folder'; folderId?: ID }
   | { kind: 'settings' }
+  | { kind: 'account' }
   | { kind: 'page'; pageId?: ID }
   | { kind: 'confirm'; title: string; body: string; action: string; run: () => void }
   | { kind: 'neatify'; pageId: ID; strokeIds: ID[] };
@@ -41,6 +42,10 @@ export interface AppState {
   toasts: Toast[];
   saveState: 'saved' | 'saving' | 'error';
   syncState: 'off' | 'idle' | 'syncing' | 'error';
+  /** Signed-in email, or null when notes stay on this device. */
+  account: string | null;
+  /** When the cloud last had everything. */
+  syncedAt: number | null;
   /** Shown while a long job runs, such as an import or export. */
   busy: string | null;
   nickname: number;
@@ -111,6 +116,8 @@ let state: AppState = {
   toasts: [],
   saveState: 'saved',
   syncState: 'off',
+  account: null,
+  syncedAt: null,
   busy: null,
   nickname: prefs.nickname,
 };

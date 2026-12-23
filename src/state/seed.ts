@@ -5,7 +5,7 @@ import { PAGE_HEIGHT, PAGE_WIDTH } from '../engine/paperRenderer';
 import { rotatePoint } from '../engine/strokeGeometry';
 import { newId } from '../lib/id';
 import { putNotebook, putPages } from '../storage/db';
-import type { Notebook, Page, PageContent, Sticker, Stroke, TextBox, Vec } from '../types';
+import type { ID, Notebook, Page, PageContent, Sticker, Stroke, TextBox, Vec } from '../types';
 
 /**
  * Pen paths for the few letters the welcome note uses. The baseline is y = 0 and small
@@ -129,7 +129,8 @@ function firstPage(): PageContent {
   };
 }
 
-export async function seedWelcome(): Promise<void> {
+/** Adds the sample notebook and returns its id. */
+export async function seedWelcome(): Promise<ID> {
   const now = Date.now();
   const id = newId();
   const base = { notebookId: id, width: PAGE_WIDTH, height: PAGE_HEIGHT, updatedAt: now };
@@ -154,4 +155,5 @@ export async function seedWelcome(): Promise<void> {
   };
   await putPages(pages);
   await putNotebook(notebook);
+  return id;
 }

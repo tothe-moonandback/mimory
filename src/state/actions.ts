@@ -16,7 +16,7 @@ import { boxHeight, boxWidth, clamp } from '../engine/strokeGeometry';
 import { cssFont, detectDirection, fontFor } from '../engine/textLayout';
 import { newId } from '../lib/id';
 import * as db from '../storage/db';
-import { syncConfigured, syncNow } from '../storage/firebaseSync';
+import * as cloud from '../storage/firebaseSync';
 import type { CoverId, Folder, ID, Notebook, Page, PageContent, PaperTemplate, PaperTint, Sticker, TextBox, ToolId } from '../types';
 import { seedWelcome } from './seed';
 import { finishTextEdit } from './textEditing';
@@ -110,25 +110,48 @@ function saveNotebook(notebook: Notebook): void {
 let syncTimer = 0;
 
 function scheduleSync(): void {
-  if (!syncConfigured) return;
+  if (!getState().account) return;
   clearTimeout(syncTimer);
   syncTimer = window.setTimeout(() => void runSync(false), 6000);
 }
 
 export async function runSync(announce: boolean): Promise<void> {
-  if (!syncConfigured || (!navigator.onLine && !announce)) return;
-  if (getState().syncState === 'syncing') return;
+  if (!getState().account || (!navigator.onLine && !announce)) return;
+  if (getState().syncState === 'syncing') {
+    // Changes made during a sync go up with the next one.
+    scheduleSync();
+    return;
+  }
   setState({ syncState: 'syncing' });
   try {
     if (dirtyPages.size + dirtyNotebooks.size > 0) await flushSaves();
-    const result = await syncNow();
-    setState({ syncState: 'idle' });
+    const startedAt = Date.now();
+    const result = await cloud.syncNow();
+    await db.setMeta('syncedAt', startedAt);
+    setState({ syncState: 'idle', syncedAt: startedAt });
     if (result.changed.length > 0) await reloadAfterSync(new Set(result.changed));
-    if (announce) toast(result.pulled + result.pushed === 0 ? 'Everything is up to date.' : 'Notes synced.', 'success');
+    if (announce) toast(result.pulled + result.pushed === 0 ? 'Everything is backed up.' : 'Notes backed up.', 'success');
   } catch (error) {
     setState({ syncState: 'error' });
-    if (announce) toast(`Sync didn't finish. ${messageOf(error)}`, 'error');
+    if (announce) toast(`Backup didn’t finish. ${cloud.cloudProblem(error)}`, 'error');
   }
+}
+
+/** Signs in or creates an account, then brings the notes on both sides together. */
+export async function enterAccount(mode: 'create' | 'existing', email: string, password: string): Promise<void> {
+  if (getState().notebookId) await closeNotebook();
+  const account = await cloud.signIn(mode, email, password);
+  setState({ account: account.email, syncState: 'idle', syncedAt: null });
+  await runSync(true);
+}
+
+/** Notes stay on this device after signing out; they just stop being backed up. */
+export async function leaveAccount(): Promise<void> {
+  await runSync(false);
+  await cloud.signOut();
+  clearTimeout(syncTimer);
+  await db.setMeta('syncedAt', null);
+  setState({ account: null, syncState: 'off', syncedAt: null });
 }
 
 async function reloadAfterSync(changed: ReadonlySet<ID>): Promise<void> {
@@ -157,13 +180,14 @@ async function reloadAfterSync(changed: ReadonlySet<ID>): Promise<void> {
 
 export async function boot(): Promise<void> {
   try {
-    if (!(await db.getMeta<boolean>('seeded'))) {
+    if (!(await db.getMeta<ID | boolean>('seeded'))) {
       const existing = await db.getAll('notebooks');
-      if (existing.length === 0) await seedWelcome();
-      await db.setMeta('seeded', true);
+      await db.setMeta('seeded', existing.length === 0 ? await seedWelcome() : true);
     }
     const [folders, notebooks] = await Promise.all([db.getAll('folders'), db.getAll('notebooks')]);
-    setState({ folders, notebooks, ready: true, syncState: syncConfigured ? 'idle' : 'off' });
+    const account = cloud.syncConfigured ? await cloud.savedAccount() : undefined;
+    const syncedAt = (await db.getMeta<number | null>('syncedAt')) ?? null;
+    setState({ folders, notebooks, ready: true, account: account?.email ?? null, syncedAt, syncState: account ? 'idle' : 'off' });
   } catch (error) {
     setState({ ready: true, bootError: messageOf(error) });
     return;
@@ -173,7 +197,8 @@ export async function boot(): Promise<void> {
   const flush = (): void => {
     if (document.visibilityState !== 'hidden') return;
     finishTextEdit(true);
-    void flushSaves();
+    // iPadOS leaves a few seconds before it freezes the app: enough to back up the last lines.
+    void flushSaves().then(() => runSync(false));
   };
   document.addEventListener('visibilitychange', flush);
   window.addEventListener('pagehide', () => void flushSaves());

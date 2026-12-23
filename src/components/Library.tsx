@@ -1,10 +1,11 @@
-import { FileDown, FolderPlus, Heart, MoreHorizontal, PencilLine, Plus, Settings, Trash2 } from 'lucide-react';
+import { FileDown, FolderPlus, Heart, MoreHorizontal, PencilLine, Plus, Settings, Trash2, UserRound } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { coverById, CoverArt, Lantern, SunCrest } from '../assets/covers';
 import { StickerView, stickerById } from '../assets/stickers';
 import { detectDirection } from '../engine/textLayout';
 import { deleteFolder, deleteNotebook, importPdf, openNotebook, toggleFolderFavorite, updateNotebook } from '../state/actions';
 import { setState, useApp } from '../state/store';
+import { syncConfigured } from '../storage/firebaseSync';
 import type { Notebook } from '../types';
 import { Button, IconButton, Popover } from './ui';
 
@@ -122,6 +123,8 @@ export function Library() {
 
 function Header({ onImport }: { onImport: () => void }) {
   const nickname = useApp((s) => s.nickname);
+  const account = useApp((s) => s.account);
+  const syncState = useApp((s) => s.syncState);
   const title = NICKNAMES[nickname % NICKNAMES.length]!;
   const arabic = detectDirection(title) === 'rtl';
   return (
@@ -158,6 +161,16 @@ function Header({ onImport }: { onImport: () => void }) {
           <Button tone="primary" onClick={() => setState({ modal: { kind: 'notebook' } })}>
             <Plus size={18} /> New notebook
           </Button>
+          {syncConfigured && (
+            <IconButton
+              label={account ? 'Your account' : 'Sign in to keep your notes safe'}
+              className="relative size-11! rounded-full! border border-line bg-white"
+              onClick={() => setState({ modal: { kind: 'account' } })}
+            >
+              <UserRound size={20} />
+              {(!account || syncState === 'error') && <span className="absolute top-0 right-0 size-3 rounded-full border-2 border-white bg-amber" />}
+            </IconButton>
+          )}
           <IconButton label="Settings" className="size-11! rounded-full! border border-line bg-white" onClick={() => setState({ modal: { kind: 'settings' } })}>
             <Settings size={20} />
           </IconButton>

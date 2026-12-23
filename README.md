@@ -52,29 +52,24 @@ The key is kept in the browser's `localStorage` and sent only to the chosen serv
 picture of the selected writing. Don't put it in `.env`: everything there becomes part of the public
 site. The model name can be changed under **Settings > Model**.
 
-## Cloud sync (optional)
+## Accounts and backup (optional)
 
-Without this, notes stay on the device and Firebase is never loaded.
+With a Firebase project, Mimory shows a sign-in button on the shelf. Notes are then backed up as they
+are written, and signing in on another iPad, or after deleting the app, brings them back. Without one,
+notes stay on the device and Firebase is never loaded.
 
-1. Create a project in the [Firebase console](https://console.firebase.google.com) and add a web app.
-2. Turn on **Authentication > Anonymous** and create a **Firestore** database.
-3. Copy `.env.example` to `.env`, fill in the `VITE_FIREBASE_*` values, then build and deploy.
-4. Publish these Firestore rules:
+1. Create a project in the [Firebase console](https://console.firebase.google.com). The free Spark plan
+   is enough.
+2. **Authentication > Sign-in method**: turn on **Email/Password**.
+3. **Firestore Database**: create a database, then paste [`firestore.rules`](firestore.rules) into
+   **Rules** and publish. Do not skip this: the rules are what keep each account's notes private.
+4. **Project settings > Your apps**: add a web app. Copy `.env.example` to `.env` and fill in the
+   `VITE_FIREBASE_*` values it shows. They identify the project and are not secret.
+5. Deploy again.
+6. Create the account in the app, then turn off new sign-ups under **Authentication > Settings > User
+   actions**, so strangers cannot use up the free space.
 
-```
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{db}/documents {
-    match /vaults/{code}/{document=**} {
-      allow read, write: if request.auth != null && code.size() >= 20;
-    }
-  }
-}
-```
-
-Each device shows a private sync code in Settings. Enter one device's code on another to link them.
-Anyone with the code can read and change the notes, so treat it like a password. When the same page
-is edited on two devices, the later edit wins.
+When the same page is edited on two devices, the later edit wins. AI keys are not backed up.
 
 ## Tips
 
