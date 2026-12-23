@@ -15,11 +15,12 @@ export type Modal =
   | { kind: 'settings' }
   | { kind: 'account' }
   | { kind: 'search' }
+  | { kind: 'cards'; notebookId: ID }
   | { kind: 'page'; pageId?: ID }
   | { kind: 'confirm'; title: string; body: string; action: string; run: () => void }
   | { kind: 'neatify'; pageId: ID; strokeIds: ID[] };
 
-export type ShelfFilter = { kind: 'all' } | { kind: 'favorites' } | { kind: 'folder'; id: ID };
+export type ShelfFilter = { kind: 'all' } | { kind: 'favorites' } | { kind: 'trash' } | { kind: 'folder'; id: ID };
 
 export interface AppState {
   ready: boolean;

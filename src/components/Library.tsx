@@ -1,9 +1,10 @@
-import { FileDown, FolderPlus, Heart, MoreHorizontal, PencilLine, Plus, Search, Settings, Trash2, UserRound } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { FileDown, FolderPlus, Heart, Layers, MoreHorizontal, PencilLine, Plus, RotateCcw, Search, Settings, Trash2, UserRound } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
 import { coverById, CoverArt, Lantern, SunCrest } from '../assets/covers';
 import { StickerView, stickerById } from '../assets/stickers';
+import { dueCount } from '../engine/flashcards';
 import { detectDirection } from '../engine/textLayout';
-import { deleteFolder, deleteNotebook, importPdf, openNotebook, toggleFolderFavorite, updateNotebook } from '../state/actions';
+import { deleteFolder, deleteNotebook, emptyTrash, importPdf, openNotebook, restoreNotebook, toggleFolderFavorite, trashNotebook, updateNotebook } from '../state/actions';
 import { setState, useApp } from '../state/store';
 import { syncConfigured } from '../storage/firebaseSync';
 import type { Notebook } from '../types';
@@ -13,13 +14,15 @@ const NICKNAMES = ['Mimory', "Mariam's Notes", "Mimi's Study Space", 'دفاتر
 
 export function Library() {
   const folders = useApp((s) => s.folders);
-  const notebooks = useApp((s) => s.notebooks);
+  const everything = useApp((s) => s.notebooks);
+  const notebooks = useMemo(() => everything.filter((n) => !n.trashedAt), [everything]);
+  const trash = useMemo(() => everything.filter((n) => n.trashedAt).sort((a, b) => b.trashedAt! - a.trashedAt!), [everything]);
   const filter = useApp((s) => s.filter);
   const picker = useRef<HTMLInputElement>(null);
 
   const folder = filter.kind === 'folder' ? folders.find((f) => f.id === filter.id) : undefined;
   const visible = notebooks
-    .filter((n) => (filter.kind === 'all' ? true : filter.kind === 'favorites' ? n.favorite : n.folderId === filter.id))
+    .filter((n) => (filter.kind === 'all' ? true : filter.kind === 'favorites' ? n.favorite : filter.kind === 'folder' && n.folderId === filter.id))
     .sort((a, b) => b.updatedAt - a.updatedAt);
   const tabs = [...folders].sort((a, b) => Number(b.favorite) - Number(a.favorite) || a.createdAt - b.createdAt);
 
@@ -67,6 +70,9 @@ export function Library() {
           >
             <FolderPlus size={18} /> New folder
           </button>
+          {(trash.length > 0 || filter.kind === 'trash') && (
+            <FolderTab label="Trash" count={trash.length} active={filter.kind === 'trash'} onClick={() => setState({ filter: { kind: 'trash' } })} />
+          )}
         </nav>
 
         {folder && (
@@ -102,7 +108,9 @@ export function Library() {
 
       <div key={folder?.id ?? filter.kind} data-testid="shelves" className="min-h-0 flex-1 overflow-y-auto overscroll-none [scrollbar-width:none]">
         <div className="mx-auto max-w-6xl px-5 pb-16 sm:px-8">
-          {filter.kind === 'favorites' && visible.length === 0 ? (
+          {filter.kind === 'trash' ? (
+            <TrashShelf notebooks={trash} />
+          ) : filter.kind === 'favorites' && visible.length === 0 ? (
             <EmptyShelf title="No favourites yet" body="Tap the heart under a notebook to keep it here." />
           ) : (
             <div className="shelves mt-2 grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))]">
@@ -118,6 +126,47 @@ export function Library() {
         </div>
       </div>
     </main>
+  );
+}
+
+function TrashShelf({ notebooks }: { notebooks: Notebook[] }) {
+  if (notebooks.length === 0) return <EmptyShelf title="The trash is empty" body="Notebooks you delete wait here until you remove them for good." />;
+  const confirm = (title: string, action: string, run: () => void): void =>
+    setState({ modal: { kind: 'confirm', title, body: 'All of the pages and drawings are deleted. This can’t be undone.', action, run } });
+  const size = notebooks.length === 1 ? '1 notebook' : `${notebooks.length} notebooks`;
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-3">
+        <p className="text-ink-soft">Notebooks stay here until you delete them for good.</p>
+        <Button tone="danger" onClick={() => confirm(`Delete ${size} for good?`, 'Empty trash', () => void emptyTrash())}>
+          <Trash2 size={18} /> Empty trash
+        </Button>
+      </div>
+      <ul className="mt-3 divide-y divide-line">
+        {notebooks.map((n) => (
+          <li key={n.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+            <span className="relative h-20 w-[56px] shrink-0 overflow-hidden rounded-l-sm rounded-r-lg shadow-sm">
+              <CoverArt id={coverById(n.cover).id} className="absolute inset-0 size-full" />
+              <span className="absolute inset-y-0 left-0 w-1.5" style={{ background: n.color }} />
+            </span>
+            <span className="min-w-32 flex-1">
+              <span dir="auto" className="block font-display text-lg font-bold break-words">
+                {n.title}
+              </span>
+              <span className="text-sm font-semibold text-ink-soft">
+                {n.pageIds.length} {n.pageIds.length === 1 ? 'page' : 'pages'}, deleted {new Date(n.trashedAt!).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+              </span>
+            </span>
+            <Button aria-label={`Restore ${n.title}`} onClick={() => restoreNotebook(n.id)}>
+              <RotateCcw size={17} /> Restore
+            </Button>
+            <IconButton label={`Delete ${n.title} for good`} className="text-[#a8283b]!" onClick={() => confirm(`Delete "${n.title}" for good?`, 'Delete for good', () => void deleteNotebook(n.id))}>
+              <Trash2 size={18} />
+            </IconButton>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
@@ -275,10 +324,11 @@ function NotebookCard({ notebook }: { notebook: Notebook }) {
 }
 
 function NotebookMenu({ notebook }: { notebook: Notebook }) {
+  const due = dueCount(notebook.cards, Date.now());
   return (
     <Popover label={`Options for ${notebook.title}`} align="end" className="min-h-9! min-w-9!" button={<MoreHorizontal size={18} />}>
       {(close) => (
-        <div className="flex w-40 flex-col">
+        <div className="flex w-44 flex-col">
           <button
             type="button"
             className="flex min-h-10 items-center gap-2 rounded-xl px-3 text-sm font-bold text-ink hover:bg-petal"
@@ -291,21 +341,24 @@ function NotebookMenu({ notebook }: { notebook: Notebook }) {
           </button>
           <button
             type="button"
+            className="flex min-h-10 items-center gap-2 rounded-xl px-3 text-sm font-bold text-ink hover:bg-petal"
+            onClick={() => {
+              close();
+              setState({ modal: { kind: 'cards', notebookId: notebook.id } });
+            }}
+          >
+            <Layers size={16} /> Flashcards
+            {due > 0 && <span className="ms-auto rounded-full bg-blush px-2 text-rose-deep tabular-nums">{due}</span>}
+          </button>
+          <button
+            type="button"
             className="flex min-h-10 items-center gap-2 rounded-xl px-3 text-sm font-bold text-[#a8283b] hover:bg-petal"
             onClick={() => {
               close();
-              setState({
-                modal: {
-                  kind: 'confirm',
-                  title: `Delete "${notebook.title}"?`,
-                  body: 'All of its pages and drawings are deleted. This can’t be undone.',
-                  action: 'Delete notebook',
-                  run: () => void deleteNotebook(notebook.id),
-                },
-              });
+              trashNotebook(notebook.id);
             }}
           >
-            <Trash2 size={16} /> Delete
+            <Trash2 size={16} /> Move to trash
           </button>
         </div>
       )}

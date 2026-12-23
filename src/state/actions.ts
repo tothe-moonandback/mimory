@@ -274,6 +274,25 @@ export function updateNotebook(id: ID, patch: Partial<Notebook>): void {
   if (notebook) saveNotebook({ ...notebook, ...patch, updatedAt: Date.now() });
 }
 
+export function trashNotebook(id: ID): void {
+  const title = getState().notebooks.find((n) => n.id === id)?.title;
+  updateNotebook(id, { trashedAt: Date.now() });
+  toast(`"${title}" is in the trash.`, 'info', { label: 'Undo', run: () => restoreNotebook(id) });
+}
+
+export function restoreNotebook(id: ID): void {
+  const notebook = getState().notebooks.find((n) => n.id === id);
+  if (!notebook) return;
+  const next: Notebook = { ...notebook, updatedAt: Date.now() };
+  delete next.trashedAt;
+  saveNotebook(next);
+}
+
+export async function emptyTrash(): Promise<void> {
+  for (const n of getState().notebooks.filter((x) => x.trashedAt)) await deleteNotebook(n.id);
+}
+
+/** Deletes a notebook and its pages for good. */
 export async function deleteNotebook(id: ID): Promise<void> {
   dirtyNotebooks.delete(id);
   for (const [pageId, page] of dirtyPages) if (page.notebookId === id) dirtyPages.delete(pageId);

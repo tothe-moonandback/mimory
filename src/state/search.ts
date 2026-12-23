@@ -26,7 +26,8 @@ export interface Hit {
   /** Missing when the notebook's name matched. */
   pageId?: ID;
   number?: number;
-  where: 'title' | 'bookmark' | 'typed' | 'pdf';
+  cardId?: ID;
+  where: 'card' | 'title' | 'bookmark' | 'typed' | 'pdf';
   snippet: Snippet;
 }
 
@@ -58,7 +59,7 @@ export async function buildIndex(signal: AbortSignal, onProgress: (index: Search
   await flushSaves();
   const { notebookId } = getState();
   // The open notebook comes first, because that is usually the one being searched.
-  const notebooks = [...getState().notebooks].sort((a, b) => Number(b.id === notebookId) - Number(a.id === notebookId) || b.updatedAt - a.updatedAt);
+  const notebooks = getState().notebooks.filter((n) => !n.trashedAt).sort((a, b) => Number(b.id === notebookId) - Number(a.id === notebookId) || b.updatedAt - a.updatedAt);
   const pages: PageWords[] = [];
   const pdfs = new Map<ID, string[]>();
   const report = (reading: boolean): void => {
@@ -83,10 +84,13 @@ export const HIT_LIMIT = 80;
 
 export function search(index: SearchIndex, query: string, only: ID | null): Hit[] {
   const hits: Hit[] = [];
-  if (!only) {
-    for (const n of getState().notebooks) {
-      const snippet = findIn(n.title, query);
-      if (snippet) hits.push({ notebookId: n.id, where: 'title', snippet });
+  for (const n of getState().notebooks) {
+    if (n.trashedAt || (only && n.id !== only)) continue;
+    const title = only ? null : findIn(n.title, query);
+    if (title) hits.push({ notebookId: n.id, where: 'title', snippet: title });
+    for (const card of n.cards ?? []) {
+      const snippet = findIn(`${card.front} ${card.back}`, query);
+      if (snippet) hits.push({ notebookId: n.id, cardId: card.id, where: 'card', snippet });
     }
   }
   for (const page of index.pages) {
@@ -104,6 +108,10 @@ export function search(index: SearchIndex, query: string, only: ID | null): Hit[
 }
 
 export async function openHit(hit: Hit): Promise<void> {
+  if (hit.where === 'card') {
+    setState({ modal: { kind: 'cards', notebookId: hit.notebookId } });
+    return;
+  }
   setState({ modal: null });
   if (getState().notebookId !== hit.notebookId) await openNotebook(hit.notebookId);
   const index = getState().pages.findIndex((p) => p.id === hit.pageId);

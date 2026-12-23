@@ -1,4 +1,4 @@
-import { Bookmark, Check, ChevronLeft, ChevronRight, CloudOff, FileImage, Library as Shelf, PanelRight, Redo2, RefreshCw, Search, Settings, Share, Sticker, Undo2 } from 'lucide-react';
+import { Bookmark, Check, ChevronLeft, ChevronRight, CloudOff, FileImage, Layers, Library as Shelf, PanelRight, Redo2, RefreshCw, Search, Settings, Share, Sticker, Undo2 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { CanvasController } from '../engine/canvasController';
 import { selectionCount } from '../engine/selection';
@@ -135,6 +135,9 @@ function TopBar() {
         <Redo2 size={20} />
       </IconButton>
       <span className="mx-1 h-6 w-px bg-line max-[480px]:hidden" />
+      <IconButton label="Flashcards" className="max-[560px]:hidden" onClick={() => setState({ modal: { kind: 'cards', notebookId: getState().notebookId! } })}>
+        <Layers size={20} />
+      </IconButton>
       <IconButton label="Stickers" active={stickersOpen} onClick={() => setState({ stickersOpen: !stickersOpen, pagesOpen: false })}>
         <Sticker size={20} />
       </IconButton>

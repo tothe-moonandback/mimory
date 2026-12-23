@@ -9,6 +9,7 @@ import { addPage, createNotebook, enterAccount, leaveAccount, replaceWithText, r
 import { currentPage, getState, messageOf, setState, toast, updateSettings, useApp, type Modal } from '../state/store';
 import { cloudProblem, notesOwner, sendPasswordReset, syncConfigured } from '../storage/firebaseSync';
 import type { AiProvider, AiSettings, CoverId, ID, PaperTemplate, PaperTint } from '../types';
+import { CardsDialog } from './CardsDialog';
 import { SearchDialog } from './SearchDialog';
 import { Button, Dialog, IconButton, Segmented, Swatch, Toggle } from './ui';
 
@@ -30,6 +31,8 @@ export function Modals() {
       return <AccountDialog />;
     case 'search':
       return <SearchDialog />;
+    case 'cards':
+      return <CardsDialog key={modal.notebookId} notebookId={modal.notebookId} />;
     case 'page':
       return <PaperDialog pageId={modal.pageId} />;
     case 'confirm':
@@ -65,7 +68,7 @@ function PaperPreview({ template, tint }: { template: PaperTemplate; tint: Paper
     const scale = 0.34;
     const [image, ctx] = makeCanvas(PAGE_WIDTH * scale, PAGE_WIDTH * scale * 0.86);
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
-    drawPaper(ctx, { width: PAGE_WIDTH, height: template === 'cornell' ? PAGE_WIDTH * 0.86 : PAGE_HEIGHT, template, tint }, scale);
+    drawPaper(ctx, { width: PAGE_WIDTH, height: template === 'cornell' || template === 'planner' ? PAGE_WIDTH * 0.86 : PAGE_HEIGHT, template, tint }, scale);
     const target = ref.current!;
     target.width = image.width;
     target.height = image.height;
@@ -78,7 +81,7 @@ function PaperPicker({ template, tint, onTemplate, onTint }: { template: PaperTe
   return (
     <>
       <Label text="Paper">
-        <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-6">
+        <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-5">
           {TEMPLATES.map((t) => (
             <button key={t.id} type="button" aria-pressed={t.id === template} onClick={() => onTemplate(t.id)} className="text-center text-[13px] leading-tight font-semibold transition duration-200 ease-spring active:scale-95">
               <span className={`mb-1 block rounded-xl border-2 p-0.5 ${t.id === template ? 'border-[#e58bab]' : 'border-line'}`}>

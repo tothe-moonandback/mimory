@@ -85,7 +85,7 @@ export interface Sticker {
   rotation: number;
 }
 
-export type PaperTemplate = 'blank' | 'narrow' | 'wide' | 'grid' | 'dots' | 'cornell';
+export type PaperTemplate = 'blank' | 'narrow' | 'wide' | 'grid' | 'dots' | 'cornell' | 'checklist' | 'planner' | 'music';
 export type PaperTint = '#FFFFFF' | '#FFFDF7' | '#FFF5F7';
 
 /** Everything on a page that undo and redo cover. Treated as immutable. */
@@ -112,6 +112,15 @@ export interface Page {
 
 export type CoverId = 'ribbon' | 'sun' | 'gingham' | 'florals' | 'lavender' | 'cream' | 'lantern' | 'hearts';
 
+export interface Flashcard {
+  id: ID;
+  front: string;
+  back: string;
+  /** How many times in a row it was known, which sets the wait before it is asked again. */
+  level: number;
+  due: number;
+}
+
 export interface Notebook {
   id: ID;
   title: string;
@@ -124,6 +133,9 @@ export interface Notebook {
   lastPage: number;
   template: PaperTemplate;
   tint: PaperTint;
+  cards?: Flashcard[];
+  /** When it was put in the trash. It stays there until it is restored or deleted for good. */
+  trashedAt?: number;
   createdAt: number;
   updatedAt: number;
 }

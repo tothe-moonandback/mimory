@@ -1,11 +1,11 @@
-import { Bookmark, BookOpen, FileText, LoaderCircle, Search, Type } from 'lucide-react';
+import { Bookmark, BookOpen, FileText, Layers, LoaderCircle, Search, Type } from 'lucide-react';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { buildIndex, HIT_LIMIT, openHit, search, type Hit, type SearchIndex } from '../state/search';
 import { getState, setState } from '../state/store';
 import { Dialog, Segmented } from './ui';
 
-const ICONS = { title: BookOpen, bookmark: Bookmark, typed: Type, pdf: FileText };
-const PLACES = { title: 'Notebook name', bookmark: 'Bookmark', typed: 'Typed text', pdf: 'PDF text' };
+const ICONS = { card: Layers, title: BookOpen, bookmark: Bookmark, typed: Type, pdf: FileText };
+const PLACES = { card: 'Flashcard', title: 'Notebook name', bookmark: 'Bookmark', typed: 'Typed text', pdf: 'PDF text' };
 
 export function SearchDialog() {
   const [notebookId] = useState(() => getState().notebookId);
@@ -73,7 +73,7 @@ export function SearchDialog() {
         )}
         {failed && <p role="alert">Your notebooks couldn't be read. Close this and try again.</p>}
         {!settled.trim() ? (
-          <p className="text-ink-soft">Finds notebook names, bookmarks, typed text and the words inside imported PDFs. Handwriting isn't searched, so bookmark the pages you want to find again.</p>
+          <p className="text-ink-soft">Finds notebook names, bookmarks, flashcards, typed text and the words inside imported PDFs. Handwriting isn't searched, so bookmark the pages you want to find again.</p>
         ) : hits.length === 0 ? (
           !reading && !failed && <p className="text-ink-soft">Nothing found. Try one word, or a shorter part of it.</p>
         ) : (
@@ -87,7 +87,7 @@ export function SearchDialog() {
                   {list.map((hit) => {
                     const Icon = ICONS[hit.where];
                     return (
-                      <li key={`${hit.where}${hit.pageId ?? ''}`}>
+                      <li key={`${hit.where}${hit.pageId ?? hit.cardId ?? ''}`}>
                         <button type="button" onClick={() => void openHit(hit)} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-2.5 py-2 text-start hover:bg-petal">
                           <Icon size={18} className="shrink-0 text-rose" aria-label={PLACES[hit.where]} />
                           <span dir="auto" className="min-w-0 flex-1 break-words">
