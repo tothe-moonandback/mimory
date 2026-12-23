@@ -300,6 +300,7 @@ function SettingsDialog() {
     <Dialog title="Settings" onClose={close}>
       <Toggle label="Palm rejection" hint="Only the pencil draws. Two fingers still zoom and move the page." checked={settings.palmRejection} onChange={(palmRejection) => updateSettings({ palmRejection })} />
       <Toggle label="Hold to make a shape" hint="Pause at the end of a drawing to snap it into a clean shape." checked={settings.holdToSnap} onChange={(holdToSnap) => updateSettings({ holdToSnap })} />
+      <Toggle label="Scribble to erase" hint="Scribble back and forth over writing to remove it. Undo brings it back." checked={settings.scribbleToErase} onChange={(scribbleToErase) => updateSettings({ scribbleToErase })} />
 
       <section className="mt-3 border-t border-line pt-4">
         <h3 className="font-display text-lg font-bold">AI Neatify</h3>

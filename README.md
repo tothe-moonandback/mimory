@@ -76,6 +76,7 @@ When the same page is edited on two devices, the later edit wins. AI keys are no
 | To | Do this |
 | --- | --- |
 | Straighten handwriting | Tap **Beautify** for the whole page, or lasso part of it first |
+| Erase a word without changing tools | Scribble back and forth over it with the pen |
 | Draw a clean shape | Draw it and hold the pencil still for half a second |
 | Zoom and move | Two fingers. Swipe sideways past the edge to turn the page |
 | See the whole page, or 100% | Tap the zoom badge |

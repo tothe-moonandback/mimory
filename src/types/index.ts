@@ -175,6 +175,7 @@ export interface ToolSettings {
   smoothing: number;
   palmRejection: boolean;
   holdToSnap: boolean;
+  scribbleToErase: boolean;
 }
 
 export type AiProvider = 'gemini' | 'openai';

@@ -61,6 +61,7 @@ const DEFAULT_SETTINGS: ToolSettings = {
   smoothing: 45,
   palmRejection: true,
   holdToSnap: true,
+  scribbleToErase: true,
 };
 
 const PREFS = 'mariam-notes.prefs';

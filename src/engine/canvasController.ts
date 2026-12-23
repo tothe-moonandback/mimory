@@ -17,6 +17,7 @@ import { currentPage, getState, setState, subscribe, type AppState } from '../st
 import type { Box, ID, InkTool, Page, PageContent, RawSample, Selection, Stroke, Vec } from '../types';
 import { recognizeShape, shapeStroke, snapLineEnd, straightHighlight, type Shape } from './autoShape';
 import { eraseStrokes, precisionErase } from './eraser';
+import { scribbledOver } from './scribble';
 import { drawElements, drawHighlights, loadPageFonts } from './pageRenderer';
 import { PalmRejection } from './palmRejection';
 import { drawPaper } from './paperRenderer';
@@ -953,8 +954,16 @@ export class CanvasController {
     return shape && shape.type !== 'line' && shape.type !== 'arrow' ? shape : straightHighlight(path);
   }
 
+  /** What a finished pen stroke crosses out, if it was a scribble over writing. */
+  private crossedOut(action: InkAction): ReadonlySet<ID> {
+    const pen = action.base.tool !== 'highlighter' && !action.shapeMode && !action.shape;
+    if (!pen || !this.page || !getState().settings.scribbleToErase) return new Set();
+    return scribbledOver(action.live.path(), this.page.content.strokes);
+  }
+
   private snap(action: InkAction): void {
     if (this.action !== action || action.shape) return;
+    if (this.crossedOut(action).size > 0) return;
     const shape = this.identify(action);
     if (!shape) return;
     action.shape = shape;
@@ -965,6 +974,11 @@ export class CanvasController {
 
   private commitInk(action: InkAction, page: Page): void {
     clearTimeout(action.timer);
+    const gone = this.crossedOut(action);
+    if (gone.size > 0) {
+      commitContent(page.id, { ...page.content, strokes: page.content.strokes.filter((s) => !gone.has(s.id)) });
+      return;
+    }
     const shape = action.shape ?? (action.shapeMode ? this.identify(action) : null);
     const stroke: Stroke = shape ? shapeStroke(shape, action.base) : { ...action.base, points: action.live.finish() };
     // Ink drawn entirely off the paper would be saved but never seen.
