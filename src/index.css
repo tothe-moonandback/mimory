@@ -1,0 +1,173 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Nunito', 'Cairo', system-ui, sans-serif;
+  --font-display: 'Quicksand', 'Tajawal', system-ui, sans-serif;
+  --color-blush: #fce7f3;
+  --color-petal: #fff1f2;
+  --color-cream: #fffdf7;
+  --color-lilac: #ede9fe;
+  --color-honey: #fbbf24;
+  --color-amber: #f59e0b;
+  --color-ink: #332b30;
+  --color-ink-soft: #7a6370;
+  --color-rose: #c23f6b;
+  --color-rose-deep: #a83259;
+  --color-line: #f3d9e3;
+  --ease-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
+  --shadow-float: 0 10px 30px -12px rgb(146 82 108 / 0.32), 0 2px 6px rgb(146 82 108 / 0.08);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    margin: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: var(--color-cream);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  button {
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  button:disabled {
+    cursor: default;
+  }
+  input,
+  textarea {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  :focus-visible {
+    outline: 2.5px solid #e58bab;
+    outline-offset: 2px;
+  }
+  dialog {
+    color: inherit;
+  }
+}
+
+@layer components {
+  .glass {
+    background: rgb(255 255 255 / 0.84);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    border: 1px solid rgb(252 214 227 / 0.8);
+    box-shadow: var(--shadow-float);
+  }
+
+  /* Nothing the pencil does here may start a selection, the loupe or a system menu. */
+  .stage {
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    overscroll-behavior: none;
+  }
+  .stage canvas {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .slider {
+    appearance: none;
+    -webkit-appearance: none;
+    height: 28px;
+    background: transparent;
+    touch-action: none;
+  }
+  .slider::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 6px;
+    background: linear-gradient(to right, #eb8fae var(--fill, 50%), #f6dfe8 var(--fill, 50%));
+  }
+  .slider::-moz-range-track {
+    height: 6px;
+    border-radius: 6px;
+    background: linear-gradient(to right, #eb8fae var(--fill, 50%), #f6dfe8 var(--fill, 50%));
+  }
+  .slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 22px;
+    height: 22px;
+    margin-top: -8px;
+    border-radius: 50%;
+    background: #fff;
+    border: 2px solid #e58bab;
+    box-shadow: 0 2px 6px rgb(146 82 108 / 0.25);
+  }
+  .slider::-moz-range-thumb {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #fff;
+    border: 2px solid #e58bab;
+  }
+
+  /* Wooden shelves behind the notebooks. The gradient repeats once per grid row. */
+  .shelves {
+    --row: 312px;
+    grid-auto-rows: var(--row);
+    background-image: linear-gradient(
+      to bottom,
+      transparent calc(var(--row) - 58px),
+      #f3d3bd calc(var(--row) - 58px),
+      #ecc4aa calc(var(--row) - 50px),
+      #dfae92 calc(var(--row) - 50px),
+      #dfae92 calc(var(--row) - 47px),
+      rgb(160 104 84 / 0.13) calc(var(--row) - 47px),
+      transparent calc(var(--row) - 33px)
+    );
+    background-size: 100% var(--row);
+  }
+
+  .pop {
+    animation: pop 0.26s var(--ease-spring);
+  }
+  .slide-right {
+    animation: slide-right 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  dialog[open] {
+    animation: pop 0.28s var(--ease-spring);
+  }
+  dialog::backdrop {
+    background: rgb(74 46 60 / 0.28);
+    -webkit-backdrop-filter: blur(3px);
+    backdrop-filter: blur(3px);
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(6px);
+  }
+}
+@keyframes slide-right {
+  from {
+    transform: translateX(calc(100% + 24px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
